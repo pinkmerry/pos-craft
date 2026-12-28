@@ -14,7 +14,7 @@
   if (!get('pc-device')) set('pc-device', rnd(24));
   if (!get('pc-me')) set('pc-me', 'm-' + rnd(9).replace(/[-_]/g, 'x'));
   const API = new URL('api/', location.href).href;
-  const DEVICE = get('pc-device');
+  let DEVICE = get('pc-device');
 
   const M = window.PosCraftDB = {
     shared: false, role: 'guest', me: null, key: null, backend: null, shop: null,
@@ -29,6 +29,8 @@
       return confirm('Clear every order, member and menu change for the whole shop, on every device? This cannot be undone.');
     },
     db: () => Promise.resolve(M.shared ? makeDb() : null),
+    /* LINE login (pos-craft-line.js) swaps this phone's key for its LINE account's key */
+    setDevice: (d) => { DEVICE = d; },
   };
 
   async function call(path, opts = {}) {
@@ -104,7 +106,7 @@
   /* small things on the app's top bar: the shop name, and a way in for staff */
   function paint() {
     if (!M.shared) return;
-    document.body.classList.toggle('pc-guest', !M.isStaff());
+    document.documentElement.classList.toggle('pc-guest', !M.isStaff());
     const top = document.querySelector('.top'); if (!top) return;
     const b = top.querySelector('.brand'); if (b && M.shop && M.shop.name) b.textContent = M.shop.name;
     const d = top.querySelector('.demo'); if (d) d.textContent = M.isOwner() ? 'owner' : M.isStaff() ? 'shop device' : '';
@@ -117,7 +119,11 @@
   function runApp() {
     const css = document.createElement('style');
     css.textContent = '.pc-shop{margin-left:auto;font-size:13px;color:var(--tea,#2f6b4f);text-decoration:none;border:1px solid currentColor;border-radius:999px;padding:4px 10px;white-space:nowrap}'
-      + 'body.pc-guest .top .seg,body.pc-guest .top .iconbtn,body.pc-guest [data-a="auto"]{display:none}';
+      + 'html.pc-guest .top .seg,html.pc-guest .top .iconbtn,html.pc-guest [data-a="auto"]{display:none}'
+      /* a real shop: no demo labels, demo switches or sample-order buttons */
+      + 'html.pc-real .tvdemo,html.pc-real .chswitch,html.pc-real [data-a="seed"],html.pc-real [data-a="auto"],html.pc-real .top [data-a="about"]{display:none}'
+      + 'html.pc-real .pc-realbar .t{font-size:14px;font-weight:600}';
+    document.documentElement.classList.toggle('pc-real', !!M.shared);   /* on <html>: the app sets <body>'s class itself */
     document.head.appendChild(css);
     for (const old of document.querySelectorAll('script[type="text/x-poscraft"]')) {
       const s = document.createElement('script'); s.textContent = old.textContent; old.replaceWith(s);
@@ -150,6 +156,7 @@
       /* no internet right now, but this device has used the shop before: start with what it knows */
       M.shop = cached; M.shared = true; M.role = M.token() ? (get('pc-role') || 'staff') : 'guest';
     }
+    if (M.shared && window.PosCraftLine) { try { await window.PosCraftLine.start(M); } catch (e) { console.warn('POS Craft LINE:', e); } }
     if (M.shared) {
       M.me = get('pc-me');
       M.key = 'pc-live-' + location.host;

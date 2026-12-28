@@ -1,4 +1,4 @@
-# Install test results (v0.2, Dec 28, 2026)
+# Install test results (v0.3, Dec 28, 2026)
 
 Each run started from a fresh `git clone` of this repository and an empty database, then ran
 `scripts/test-install.cjs` in headless Chromium. The test acts like the people who would really do it:
@@ -14,17 +14,25 @@ Each run started from a fresh `git clone` of this repository and an empty databa
    someone else's order; opening the store side sends it to sign-in; a wrong owner password is refused.
 9. The owner opens the pickup TV for branch 1 and sees the order number.
 10. The owner removes the iPad; the iPad loses the store screens.
-11. The phone app is installable and opens with no internet.
-12. No script errors on any device.
+11. The phone shows the shop's own name, pickup only (no delivery), no demo switches; the TV shows the shop name and address.
+12. Test mode off: the phone sees only PromptPay and Pay at the counter, the order shows To pay, the server will not let
+    a phone mark its own order paid, and staff tap Mark paid on the iPad.
+13. The phone app is installable and opens with no internet.
+14. No script errors on any device.
+
+`scripts/test-line.cjs` then checks LINE login with a stand-in for LINE (`scripts/mock-line-verify.cjs`): the owner
+saves a LIFF ID, a phone inside LINE is signed in at once and greeted by name, joins as a member with its LINE name,
+a second phone in a web browser taps Log in with LINE and gets the same member card, and Shop setup lists the LINE
+customer and makes the rich menu picture.
 
 | Where it ran | How | Result |
 | --- | --- | --- |
-| Cloudflare Workers + D1 | `npm install`, `npx wrangler dev` (Cloudflare's own local runtime, local D1) | 31/31 |
+| Cloudflare Workers + D1 (v0.3) | `npm install`, `npx wrangler dev` (Cloudflare's own local runtime, local D1) | 45/45, LINE 13/13 |
 | Docker (SQLite file) | `docker compose up -d --build`; data still there after a restart | 31/31 |
 | Supabase | `server/node.js` with SUPABASE_URL/SUPABASE_SECRET_KEY against local Postgres 16 + PostgREST 12 (the engine behind Supabase's REST API), schema pasted from `app/supabase-schema.sql` | 33/33 |
 | Netlify Function + Supabase | `netlify/functions/api.mjs` called the way Netlify calls it, same database | 31/31 |
 | Vercel Function + Supabase | `api/index.js` called through `vercel.json`'s rewrite, same database | 31/31 |
-| Plain web host, no server | `python3 -m http.server` on `app/`: one-device demo, setup page explains it, demo QR works | 6/6 |
+| Plain web host, no server (v0.3) | `python3 -m http.server` on `app/`: one-device demo, setup page explains it, demo QR works | 6/6 |
 | Cloudflare deploy check | `npx wrangler deploy --dry-run`: bundles, finds the D1 and assets bindings | OK |
 
 ## Not tested yet (needs real accounts or devices)
@@ -32,4 +40,5 @@ Each run started from a fresh `git clone` of this repository and an empty databa
 - Pressing the real Deploy buttons: needs a public GitHub repository and Cloudflare, Netlify or Vercel accounts.
 - A real Supabase project (the new `sb_secret_` keys go in the `apikey` header, as Supabase documents).
 - AWS, Alibaba Cloud and Google Cloud: the guides use the tested Docker image, but no cloud account was used.
-- Real iPhones, iPads, Android tablets, the LINE in-app browser and a TV browser.
+- Real iPhones, iPads, Android tablets, the LINE in-app browser and a TV browser (the live Cloudflare test shop is checked by hand).
+- Docker, Supabase, Netlify and Vercel rows are from v0.2; v0.3 changed only the shared server file and the app.

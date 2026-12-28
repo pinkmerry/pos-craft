@@ -20,11 +20,14 @@
      POST pair              a device swaps that code for its own key
      GET  devices | DELETE devices/<id>
      POST password          owner: change password
+     POST line/login        a customer signed in with LINE (LIFF): the server checks the ID token with LINE and gives
+                            the phone a key that is the same on every phone this LINE account uses
+     GET  line/customers    owner: customers who signed in with LINE
      GET  changes?since=N   everything that changed after revision N
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -88,7 +91,20 @@ function cleanShop(x) {
   const name = String(x && x.name || '').trim().slice(0, 60);
   const stores = cleanStores(x && x.stores);
   if (!name || !stores) return null;
-  return { id: 'info', name, th: String(x.th || '').trim().slice(0, 60), stores, promptpay: String(x.promptpay || '').replace(/[^0-9]/g, '').slice(0, 13) };
+  return { id: 'info', name, th: String(x.th || '').trim().slice(0, 60), stores, promptpay: String(x.promptpay || '').replace(/[^0-9]/g, '').slice(0, 13), line: cleanLine(x.line),
+    /* test mode shows pretend payment screens; off means customers pay at the counter or by the shop's PromptPay QR */
+    testPay: x.testPay !== false };
+}
+/* LINE: the owner pastes a LIFF ID (from a LINE Login or LINE MINI App channel) and, if they like, the LINE
+   Official Account ID (@abc1234). Nothing secret: a LIFF ID is public, it is in every LIFF link. */
+export const LIFF_ID = /^(\d{8,12})-[A-Za-z0-9]{8,10}$/;
+function cleanLine(l) {
+  if (!l || typeof l !== 'object') return null;
+  const liffId = String(l.liffId || '').trim().replace(/^https:\/\/(liff|miniapp)\.line\.me\//, '').replace(/[/?#].*$/, '');
+  let oa = String(l.oa || '').trim().replace(/^https:\/\/(page\.)?line\.me\/(R\/ti\/p\/)?/, '').replace(/^%40/, '@');
+  if (oa && !oa.startsWith('@')) oa = '@' + oa;
+  const out = { liffId: LIFF_ID.test(liffId) ? liffId : '', oa: /^@[A-Za-z0-9._-]{3,30}$/.test(oa) ? oa : '' };
+  return out.liffId || out.oa ? out : null;
 }
 
 export async function handle(req, env, store, opts = {}) {
@@ -178,6 +194,37 @@ export async function handle(req, env, store, opts = {}) {
     }
   }
 
+  if (path === 'line/login' && method === 'POST') {
+    const shop = (await store.get('shop/info'))?.data;
+    const liffId = shop && shop.line && shop.line.liffId;
+    if (!liffId) return fail(400, 'LINE login is not turned on for this shop.');
+    const idToken = String(body && body.idToken || '');
+    if (!idToken || idToken.length > 4096) return fail(400, 'Send the LINE ID token.');
+    let v = null;
+    try {
+      const r = await fetch(env.LINE_VERIFY_URL || 'https://api.line.me/oauth2/v2.1/verify', {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ id_token: idToken, client_id: liffId.split('-')[0] }).toString(),
+      });
+      v = await r.json().catch(() => null);
+      if (!r.ok || !v || !v.sub) return fail(401, 'LINE did not accept this sign-in. Close the page and open it again from LINE.', { line: v && v.error_description });
+    } catch (e) { return fail(502, 'Could not reach LINE to check the sign-in. Try again.'); }
+    let pep = (await store.get('_auth/pepper'))?.data;
+    if (!pep) { pep = { v: rand(32) }; await store.put({ path: '_auth/pepper', coll: '_auth', id: 'pepper', data: pep }); }
+    const key = await sha('line:' + pep.v + ':' + v.sub);
+    const device = 'L' + key.slice(0, 47), me = 'm-L' + key.slice(48, 62);
+    const cid = (await sha('c:' + v.sub)).slice(0, 32), cur = (await store.get('_line/' + cid))?.data;
+    const now = Date.now();
+    const name = String(v.name || '').slice(0, 60), picture = /^https:\/\//.test(v.picture || '') ? String(v.picture).slice(0, 300) : '';
+    await store.put({ path: '_line/' + cid, coll: '_line', id: cid, data: { sub: v.sub, name, picture, email: String(v.email || '').slice(0, 120), me, first: cur ? cur.first : now, last: now, visits: ((cur && cur.visits) || 0) + 1 } });
+    return json({ ok: true, device, me, name, picture });
+  }
+  if (path === 'line/customers' && method === 'GET') {
+    if (!isOwner) return fail(403, 'Owner only');
+    const list = (await store.list('_line')).map((r) => r.data).filter(Boolean).sort((a, b) => b.last - a.last);
+    return json(list.map((c) => ({ name: c.name, picture: c.picture, email: c.email, me: c.me, first: c.first, last: c.last, visits: c.visits, lineId: c.sub })));
+  }
+
   if (path === 'pair/new' && method === 'POST') {
     if (!isOwner) return fail(403, 'Sign in as the owner to connect a device.');
     const c = code(8); const exp = Date.now() + PAIR_MIN * 60000;
@@ -251,8 +298,12 @@ export async function handle(req, env, store, opts = {}) {
           const was = cur.data && cur.data.status;
           if (data.status !== was && data.status !== 'cancelled') return fail(403, 'Only the shop can move an order on.');
           if (data.status === 'cancelled' && was !== 'paid') return fail(403, 'The shop has started this order. Ask at the counter.');
+          if (cur.data && cur.data.unpaid) data.unpaid = true;
         } else {
           if (data.status !== 'paid') return fail(403, 'New orders start as paid');
+          /* with test mode off, only the shop can say an order is paid */
+          const shopInfo = (await store.get('shop/info'))?.data;
+          if (shopInfo && shopInfo.testPay === false && +data.total > 0) data.unpaid = true;
           const recent = await store.countRecent('orders', devOwner, Date.now() - 10 * 60000);
           if (recent >= 20) return fail(429, 'Too many orders from this phone. Wait a few minutes.');
           owner = devOwner;

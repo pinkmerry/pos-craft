@@ -132,9 +132,13 @@ async function serverRun(browser) {
   const phone = await device(browser, 'customer phone', { width: 390, height: 844, isMobile: true, hasTouch: true });
   await phone.goto(storeUrl, { waitUntil: 'networkidle0' });
   await until(() => phone.evaluate(() => !!(window.__poscraft && document.querySelector('#phone [data-a]'))));
-  ok(await phone.evaluate(() => document.body.classList.contains('pc-guest') && PosCraftDB.role === 'guest'), 'customer phone is a guest (no store screens)');
+  ok(await phone.evaluate(() => document.documentElement.classList.contains('pc-guest') && PosCraftDB.role === 'guest'), 'customer phone is a guest (no store screens)');
   ok(/Ari Soi 1/.test(await text(phone, '#phone')), 'poster link opens the menu at Ari Soi 1');
-  for (const s of ['[data-a="ch"][data-v="web"]', '[data-a="item"][data-v="jasmine-snow"]']) await tap(phone, s);
+  const ph = await text(phone, '#phone');
+  ok(/Jasmine Tea Ari/.test(await text(phone, '.top')) && !/POS Craft/.test(ph), 'the phone shows the shop\'s own name, not "POS Craft"');
+  ok(!(await phone.$('[data-a="fulfil"][data-v="delivery"]')) && !(await phone.$('[data-a="start"][data-v="delivery"]')) && !/Delivery/.test(ph), 'pickup only: no delivery choice');
+  ok(!(await phone.$('.chswitch')) || !(await phone.$eval('.chswitch', (e) => e.offsetParent)), 'no demo "Open as LINE / Web" switch');
+  await tap(phone, '[data-a="item"][data-v="jasmine-snow"]');
   if (await phone.$('[data-a="locdeny"]')) { await tap(phone, '[data-a="locdeny"]'); await tap(phone, '[data-a="item"][data-v="jasmine-snow"]'); }
   for (const s of ['[data-a="addcart"]', '[data-a="go"][data-v="checkout"]', '[data-a="pay"][data-v="promptpay"]', '[data-a="placepay"]']) await tap(phone, s);
   await phone.shot('8-phone-pay');
@@ -183,6 +187,35 @@ async function serverRun(browser) {
   await until(async () => (await text(owner, '#tvbig')).includes('A001'));
   ok((await text(owner, '#tvbig')).includes('A001'), 'the pickup TV screen for Ari Soi 1 shows A001');
   await owner.shot('13-tv');
+
+  ok(/Jasmine Tea Ari/.test(await text(owner, '#tvbig')) && !/POS Craft|@poscraft|order\.poscraft/.test(await text(owner, '#tvbig')), 'the TV shows the shop name and its own address, no placeholder');
+  ok(!/Delivery/.test(await text(ipad, '.stabs')) && /Members/.test(await text(ipad, '.stabs')), 'store tabs: no Delivery tab; Members tab');
+
+  // 10b. test mode off: customers pay at the counter (or by the shop's PromptPay QR); staff mark orders paid
+  const put = await owner.evaluate(async () => { const s = await (await fetch('api/shop')).json(); const r = await fetch('api/shop', { method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + localStorage.getItem('pc-token') }, body: JSON.stringify({ ...s, testPay: false, promptpay: '0812345678' }) }); return [r.status, (await r.json()).shop]; });
+  ok(put[0] === 200 && put[1].testPay === false && put[1].promptpay === '0812345678', 'owner turns test mode off and adds a PromptPay number');
+  await other.goto(storeUrl, { waitUntil: 'networkidle0' }); await sleep(1500);
+  if (await other.$('[data-a="locdeny"]')) await tap(other, '[data-a="locdeny"]');
+  await tap(other, '[data-a="item"][data-v="jasmine-snow"]');
+  if (await other.$('[data-a="locdeny"]')) { await tap(other, '[data-a="locdeny"]'); await tap(other, '[data-a="item"][data-v="jasmine-snow"]'); }
+  for (const s of ['[data-a="addcart"]', '[data-a="go"][data-v="checkout"]']) await tap(other, s);
+  const pays = await other.$$eval('[data-a="pay"]', (l) => l.map((e) => e.dataset.v));
+  ok(pays.join() === 'promptpay,counter', 'test mode off: only real ways to pay show (' + pays.join(', ') + ')');
+  await tap(other, '[data-a="pay"][data-v="counter"]'); await tap(other, '[data-a="placepay"]');
+  const o2 = await until(() => other.evaluate(() => Object.values(__poscraft.S.orders).find((o) => o.customer === PosCraftDB.me)));
+  ok(!!o2 && o2.unpaid === true && o2.pay === 'counter', `order ${o2 && o2.no} is placed straight away, marked to pay at the counter`);
+  ok(/To pay ฿\d+ at the counter/.test(await text(other, '#phone')), 'the customer sees "To pay at the counter"');
+  await other.shot('13b-pay-at-counter');
+  const fake = await other.evaluate(async () => { const id = 'x' + Date.now(); await fetch('api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { id, no: 'A099', status: 'paid', store: 'b1', total: 65, items: [], unpaid: false, createdAt: Date.now() } }) }); return id; });
+  const fakeSeen = await until(() => ipad.evaluate((id) => __poscraft.S.orders[id] || null, fake), 8000);
+  ok(!!fakeSeen && fakeSeen.unpaid === true, 'a phone cannot mark its own order as paid (the server keeps it "to pay")');
+  await ipad.bringToFront();
+  await until(() => ipad.$(`[data-a="markpaid"][data-v="${o2.id}"]`), 12000);
+  ok(/TO PAY/.test(await text(ipad, '#spane')), 'the iPad shows TO PAY on the order');
+  await ipad.shot('13c-ipad-to-pay');
+  await tap(ipad, `[data-a="markpaid"][data-v="${o2.id}"]`);
+  const paidNow = await until(() => ipad.evaluate((id) => __poscraft.S.orders[id].unpaid === false, o2.id), 5000);
+  ok(!!paidNow, 'staff tap Mark paid and the order is paid');
 
   // 11. the owner removes the iPad; it loses the store screens
   await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' });

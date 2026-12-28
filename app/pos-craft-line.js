@@ -1,0 +1,67 @@
+/* POS Craft: LINE login, for shops that turned it on in Shop setup > LINE.
+
+   The owner pastes one thing, a LIFF ID (from a LINE Login channel or a LINE MINI App channel in LINE Developers).
+   Then:
+   - Opened inside LINE (from the shop's rich menu, a QR code or a chat link), the customer is signed in with their LINE
+     account straight away. Outside LINE there is a "Log in with LINE" button.
+   - The server checks LINE's ID token and gives this phone a key that is the same for this LINE account on every
+     phone, so the member card, points and orders follow the customer, and the shop keeps its customer list.
+
+   The app only sees window.PosCraftLine. With no LIFF ID it stays off and the app works as a plain website. */
+(function () {
+  'use strict';
+  const SDK = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+  const L = window.PosCraftLine = {
+    on: false, ready: false, inClient: false, loggedIn: false, profile: null, liffId: '', oa: '', liffUrl: '', error: '',
+    login: () => {}, logout: () => {},
+  };
+  const LS = (() => { try { return localStorage; } catch (e) { return { getItem: () => null, setItem: () => {}, removeItem: () => {} }; } })();
+  const loadSdk = () => new Promise((res, rej) => {
+    if (window.liff) return res(window.liff);
+    const s = document.createElement('script'); s.src = SDK; s.async = true;
+    s.onload = () => (window.liff ? res(window.liff) : rej(new Error('LINE did not load')));
+    s.onerror = () => rej(new Error('Could not load LINE. Check the internet.'));
+    document.head.appendChild(s);
+  });
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('LINE took too long')), ms))]);
+
+  /* called by pos-craft-db.js before the app starts, with the shop's settings */
+  L.start = async function (M) {
+    const cfg = (M && M.shop && M.shop.line) || {};
+    L.oa = cfg.oa || '';
+    if (!cfg.liffId) return;
+    L.on = true; L.liffId = cfg.liffId; L.liffUrl = 'https://liff.line.me/' + cfg.liffId;
+    let liff;
+    try {
+      liff = await timeout(loadSdk(), 8000);
+      await timeout(liff.init({ liffId: cfg.liffId }), 10000);
+    } catch (e) { L.error = String(e && e.message || e); console.warn('POS Craft LINE:', L.error); return; }
+    L.ready = true;
+    L.inClient = !!liff.isInClient();
+    L.login = () => { try { liff.login({ redirectUri: location.href.split('#')[0] }); } catch (e) { alert('Could not open LINE login: ' + (e && e.message || e)); } };
+    L.logout = () => {
+      try { liff.logout(); } catch (e) { /* not signed in */ }
+      ['pc-line', 'pc-device', 'pc-me'].forEach((k) => LS.removeItem(k));
+      const anon = LS.getItem('pc-anon'); if (anon) { try { const a = JSON.parse(anon); LS.setItem('pc-device', a.device); LS.setItem('pc-me', a.me); } catch (e) { /* keep new */ } }
+      location.reload();
+    };
+    if (!liff.isLoggedIn()) return;
+    const token = liff.getIDToken();
+    const sub = (() => { try { return liff.getDecodedIDToken().sub; } catch (e) { return ''; } })();
+    let saved = null; try { saved = JSON.parse(LS.getItem('pc-line') || 'null'); } catch (e) { saved = null; }
+    /* swap LINE's ID token for this LINE account's own key, once per phone (again if a different LINE account signs in) */
+    if (!saved || saved.sub !== sub || saved.liffId !== cfg.liffId) {
+      if (!token) return;
+      const r = await M.call('line/login', { method: 'POST', body: { idToken: token } }).catch(() => null);
+      if (!r || !r.ok || !r.json || !r.json.device) { L.error = (r && r.json && r.json.error) || 'LINE sign-in failed'; return; }
+      if (!saved && !LS.getItem('pc-anon')) LS.setItem('pc-anon', JSON.stringify({ device: LS.getItem('pc-device'), me: LS.getItem('pc-me') }));
+      saved = { sub, liffId: cfg.liffId, device: r.json.device, me: r.json.me, name: r.json.name, picture: r.json.picture };
+      LS.setItem('pc-line', JSON.stringify(saved));
+    }
+    LS.setItem('pc-device', saved.device); LS.setItem('pc-me', saved.me);
+    M.setDevice(saved.device);
+    let p = null; try { p = await timeout(liff.getProfile(), 6000); } catch (e) { p = null; }
+    L.profile = { userId: sub, name: (p && p.displayName) || saved.name || 'LINE member', pictureUrl: (p && p.pictureUrl) || saved.picture || '' };
+    L.loggedIn = true;
+  };
+})();

@@ -4,12 +4,24 @@ Free, open-source ordering and POS for food and drink shops in Thailand: tea, co
 Customers order ahead for pickup in LINE or a web browser. The shop runs orders, kitchen screen, counter POS,
 pickup TV screen, menu and members from the same app.
 
-> **Status: v0.2 preview.** Phones, the counter iPad, the kitchen tablet and the pickup TV now share orders through
-> your own database, and store screens need a shop login. Payments are still pretend (staff confirm a PromptPay
-> transfer by eye), so treat it as a pilot, not a finished till.
+> **Status: v0.3 preview.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders through your
+> own database, and store screens need a shop login. Customers can sign in with LINE. Payments: a test mode with
+> pretend payment screens, or real mode where customers pay at the counter or by your PromptPay QR and staff tap
+> **Mark paid**. Nothing checks the bank automatically yet, so treat it as a pilot, not a finished till.
 
 ภาษาไทย: แอปสั่งอาหารและเครื่องดื่มล่วงหน้าและระบบหน้าร้าน ใช้ฟรี โอเพนซอร์ส ลูกค้าสั่งผ่าน LINE หรือเว็บแล้วมารับที่ร้าน ออเดอร์จากมือถือลูกค้าขึ้นที่ iPad หน้าร้าน
 จอครัว และจอเรียกคิวพร้อมกัน ติดตั้งด้วยปุ่มเดียว ไม่ต้องดาวน์โหลดลงคอมพิวเตอร์
+
+## Start here: what you need
+
+| Account | Why | Cost |
+| --- | --- | --- |
+| [GitHub](https://github.com/signup) | Keeps your own copy of POS Craft | Free |
+| [Cloudflare](https://dash.cloudflare.com/sign-up) | Puts it online and keeps your shop's data | Free |
+| [LINE Official Account](https://manager.line.biz/) + [LINE Developers](https://developers.line.biz/console/) | Optional: LINE login and a rich menu | Free |
+
+Then follow the step-by-step guide, with what you see on each screen: **[docs/SETUP.md](docs/SETUP.md)**
+(ขั้นตอนติดตั้งทีละขั้น ภาษาอังกฤษและไทย). LINE: **[docs/LINE.md](docs/LINE.md)**.
 
 ## Put your shop online (no download, no computer needed)
 
@@ -26,7 +38,8 @@ setup screen walks you through the rest (shop name, branch, owner password, conn
 You can also keep the app on Cloudflare and the data in Supabase: add two settings after deploying
 ([how](docs/CLOUDS.md#cloudflare-with-supabase)).
 
-Step by step, with what you see on each screen: [docs/SETUP.md](docs/SETUP.md).
+If the Cloudflare button stops with *"Your GitHub authorization has expired"*, fork this repo and use Cloudflare's
+**Workers & Pages > Create > Import a repository** page instead: [docs/SETUP.md, plan B](docs/SETUP.md#if-the-button-stops-with-an-error-plan-b).
 
 ## Try it on one device first
 
@@ -41,6 +54,20 @@ at that branch, locked to it, ready for pickup. It uses your site's own address,
 
 ![Store QR poster](docs/qr-poster.png)
 
+## LINE login and rich menu
+
+Paste one LIFF ID in **Shop setup > LINE** and your shop opens inside LINE with the customer signed in, so member cards
+follow them and you keep a customer list. A ready-made rich menu picture and its three links come with it.
+Step by step: [docs/LINE.md](docs/LINE.md).
+
+## Payments: test mode or real
+
+At setup (and later in Shop setup or the store's **Admin** tab) the owner picks:
+
+- **Test mode on:** pretend PromptPay, card and wallet screens, so you can try ordering end to end.
+- **Test mode off:** customers pay at the counter, or scan a real PromptPay QR with your number and the amount. Each
+  order shows **To pay** on the store screen until staff tap **Mark paid**. A phone cannot mark its own order paid.
+
 ## Shop devices
 
 The owner signs in with the password set during setup. Counter iPads, kitchen tablets and the pickup TV join with a
@@ -52,21 +79,24 @@ at any time. Customer phones never see store screens, other people's names or pi
 | Free (this repo) | POS Craft Pro (hosted, monthly) |
 | --- | --- |
 | 1 shop with 1 branch, customer ordering for pickup | Many branches with one owner view |
-| Orders, kitchen screen, counter POS, pickup TV screen | LINE OA campaigns and broadcasts, rich menu |
-| Menu editor, sold-out, pause store, store QR posters | Member levels, segments, coupons by segment |
-| PromptPay QR, staff confirm the transfer | Payment gateway with auto-confirm and refunds |
+| Orders, kitchen screen, counter POS, pickup TV screen | LINE campaigns and broadcasts to member segments |
+| Menu editor, sold-out, pause store, store QR posters | Order-ready messages in LINE |
+| Members, points, coupons; LINE login, rich menu picture | Member segments and coupons by segment |
+| PromptPay QR or pay at the counter, staff mark paid | Payment gateway with auto-confirm and refunds |
 | Install as an app, opens offline | Sales reports, export, backups, support |
 
 Pro modules are not in this repo. See [COMMERCIAL.md](COMMERCIAL.md).
 
 ## Roadmap
 
-- **v0.3:** real PromptPay QR with the shop's ID, pickup only (delivery screens removed), store hours and menu photos in
-  the setup screen, LINE login (LINE MINI App) and order-ready LINE messages, Thai/English switch.
+- **Done in v0.3:** pickup only (delivery screens removed), the shop's own name everywhere, LINE login (LIFF) with a
+  rich menu picture, PromptPay QR with the shop's number, test mode for payments.
+- **Next:** menu photos in the setup screen, Thai/English switch, receipt printer.
 
 ## How it is built
 
-- `app/` the app: plain HTML and JavaScript, no build step. `app/pos-craft-db.js` connects it to the shop server.
+- `app/` the app: plain HTML and JavaScript, no build step. `app/pos-craft-db.js` connects it to the shop server;
+  `app/pos-craft-line.js` adds LINE login (LIFF). `scripts/make-app.py` builds `app/index.html` from the demo.
 - `server/core.js` the shop API (sign-in, devices, shared orders). The same file runs on every cloud.
 - `server/stores.js` database plugs: Cloudflare D1, Supabase; `server/store-file.js` a SQLite file for Docker.
 - `worker.js` + `wrangler.jsonc` Cloudflare; `netlify/` + `netlify.toml` Netlify; `api/` + `vercel.json` Vercel;

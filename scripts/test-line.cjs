@@ -1,0 +1,58 @@
+// LINE login test for POS Craft, in headless Chromium, with a stand-in for LINE (no LINE account needed).
+// Run after scripts/test-install.cjs on the same install (it signs in with that test's owner password):
+//   node scripts/mock-line-verify.cjs &                        # answers like LINE's ID token check, on port 9911
+//   npx wrangler dev --var LINE_VERIFY_URL:http://127.0.0.1:9911/verify     (or LINE_VERIFY_URL=... npm start)
+//   node scripts/test-line.cjs http://localhost:8787
+// The LIFF SDK is replaced in the browser by a small fake that acts like LINE (inside LINE, or a web browser).
+const cm = require('@sparticuz/chromium'); const chromium = cm.default || cm; const puppeteer = require('puppeteer-core');
+const B = process.argv[2]; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0; const ok = (c, w) => { console.log((c ? 'PASS  ' : 'FAIL  ') + w); if (!c) fails++; };
+const FAKE = (inClient, logged) => `window.liff = { _li: ${logged}, init: async (o) => { window.__liffId = o.liffId; }, isInClient: () => ${inClient}, isLoggedIn() { return this._li || localStorage.getItem('fake-li') === '1'; },
+  login() { localStorage.setItem('fake-li', '1'); location.reload(); }, logout() { localStorage.removeItem('fake-li'); this._li = false; },
+  getIDToken: () => 'good-ploy', getDecodedIDToken: () => ({ sub: 'Uploy0000000000000000000000000000' }), getProfile: async () => ({ displayName: 'Ploy Test', pictureUrl: 'https://profile.line-scdn.net/x' }) };`;
+(async () => {
+  const tok = (await (await fetch(B + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'tea-shop-2027', device: 'Owner' }) })).json()).token;
+  const shop = await (await fetch(B + '/api/shop')).json();
+  const put = await fetch(B + '/api/shop', { method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...shop, line: { liffId: 'https://liff.line.me/2001234567-AbCdEfGh', oa: 'cgcgrading' } }) });
+  ok(put.ok && (await put.json()).shop.line.liffId === '2001234567-AbCdEfGh', 'owner saves a LIFF ID (a pasted LIFF link is trimmed to the ID)');
+  const browser = await puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true });
+  const errs = [];
+  const mk = async (vp, inClient, logged) => { const ctx = await browser.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport(vp); p.on('pageerror', (e) => errs.push(e.message));
+    await p.setRequestInterception(true); p.on('request', (r) => r.url().startsWith('https://static.line-scdn.net/liff/') ? r.respond({ status: 200, contentType: 'text/javascript', body: FAKE(inClient, logged) }) : r.continue()); return p; };
+  // 1. a phone inside LINE: signed in at once
+  const c = await mk({ width: 390, height: 844, isMobile: true, hasTouch: true }, true, true);
+  await c.goto(B + '/?go=me', { waitUntil: 'networkidle0' }); await sleep(4000);
+  ok(await c.evaluate(() => PosCraftLine.on && PosCraftLine.loggedIn && PosCraftLine.inClient), 'inside LINE: LIFF starts and the customer is signed in');
+  ok(await c.evaluate(() => window.__liffId) === '2001234567-AbCdEfGh', 'LIFF starts with the shop\'s LIFF ID');
+  ok(await c.evaluate(() => localStorage.getItem('pc-device').startsWith('L') && localStorage.getItem('pc-me').startsWith('m-L')), 'the phone now uses the LINE account\'s own key');
+  ok(/Hi, Ploy Test/.test(await c.$eval('#phone', (e) => e.innerText)), 'the app greets the customer by their LINE name');
+  ok(/LINE account\s*Linked/.test(await c.$eval('#phone', (e) => e.innerText)), 'Me shows the LINE account as linked');
+  await c.screenshot({ path: '/tmp/l-me.png' });
+  await c.evaluate(() => document.querySelector('#phone [data-a="join"]').click()); await sleep(600);
+  ok(/Signed in with LINE as Ploy Test/.test(await c.$eval('#phone', (e) => e.innerText)), 'Join Member uses the LINE name, no SMS code');
+  await c.screenshot({ path: '/tmp/l-join.png' });
+  await c.evaluate(() => document.querySelector('[data-a="joinverify"]').click()); await sleep(2500);
+  // 2. the same LINE account on a second phone, in a web browser, logs in with the button and gets the same member card
+  const d = await mk({ width: 390, height: 844, isMobile: true, hasTouch: true }, false, false);
+  await d.goto(B + '/?go=me', { waitUntil: 'networkidle0' }); await sleep(4000);
+  ok(await d.evaluate(() => PosCraftLine.on && !PosCraftLine.loggedIn), 'web browser: LINE is on but not signed in yet');
+  await d.screenshot({ path: '/tmp/l-web-guest.png' });
+  const btn = await d.evaluate(() => { const b = [...document.querySelectorAll('#phone [data-a]')].find((e) => /log in/i.test(e.innerText)); if (b) { b.click(); return b.dataset.a; } return null; });
+  await sleep(800); await d.evaluate(() => { const b = document.querySelector('[data-a="weblogin"]'); if (b) b.click(); }); await sleep(5000);
+  ok(await d.evaluate(() => PosCraftLine.loggedIn), 'web browser: Log in with LINE signs in (' + btn + ')');
+  const t = await d.$eval('#phone', (e) => e.innerText);
+  ok(/Member|Jasmine Green|member/i.test(t) && /Ploy Test/.test(t), 'second phone shows the same member card (' + t.slice(0, 120).replace(/\n/g, ' ') + ')');
+  await d.screenshot({ path: '/tmp/l-web-in.png' });
+  // 3. owner sees the LINE customer
+  const s = await mk({ width: 1100, height: 900 }, false, false);
+  await s.goto(B + '/setup.html', { waitUntil: 'networkidle0' }); await s.evaluate((x) => localStorage.setItem('pc-token', x), tok);
+  await s.goto(B + '/setup.html#line', { waitUntil: 'networkidle0' }); await sleep(1500);
+  const st = await s.evaluate(() => document.body.innerText);
+  ok(/LINE login is on/.test(st) && /https:\/\/liff\.line\.me\/2001234567-AbCdEfGh\?go=orders/.test(st), 'Shop setup shows LINE on, the LIFF link and rich menu links');
+  ok(/Ploy Test/.test(st), 'Shop setup lists the LINE customer');
+  const png = await s.evaluate(() => document.querySelector('#rmdl').href.startsWith('blob:'));
+  ok(png, 'rich menu picture is ready to download');
+  await s.screenshot({ path: '/tmp/l-setup.png', fullPage: true });
+  const cv = await s.$('#rmcanvas'); await cv.screenshot({ path: '/tmp/l-richmenu.png' });
+  console.log('errors', errs); await browser.close(); console.log(fails ? fails + ' FAILED' : 'all passed');
+})();

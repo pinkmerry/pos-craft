@@ -149,11 +149,17 @@ function showWizard() {
       <h2 style="margin-top:16px">Your branch</h2><p class="mut">It gets its own QR code, order queue and pickup screen. You can change these later.</p>
       ${W.branches.map(branchHTML).join('')}
       <p class="mut">The free version runs one branch. More branches come with POS Craft Pro.</p>
+      <h2 style="margin-top:16px">Payments</h2>
+      <label>PromptPay number (optional: mobile number or 13-digit ID)<input id="spp" value="${esc(W.promptpay || '')}" inputmode="numeric" placeholder="0812345678"></label>
+      <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}> Test mode: show pretend payment screens so I can try ordering first</label>
+      <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
       <p class="err" id="e"></p><div class="actions"><button class="ghost" id="back">Back</button><button id="next">Next</button></div></div>`);
-      bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; draw(); });
-      $('#back').onclick = () => { W.step = 1; showWizard(); };
+      const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; };
+      bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); draw(); });
+      $('#back').onclick = () => { readPay(); W.step = 1; showWizard(); };
       $('#next').onclick = () => {
-        readBranches(); W.name = $('#sname').value.trim(); W.th = $('#sth').value.trim();
+        readBranches(); readPay(); W.name = $('#sname').value.trim(); W.th = $('#sth').value.trim();
+        if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#e').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
         if (!W.name) return ($('#e').textContent = 'Type the shop name.');
         if (W.branches.some((b) => !b.name)) return ($('#e').textContent = 'Give every branch a name, or remove the empty one.');
         W.step = 3; showWizard();
@@ -173,7 +179,7 @@ function showWizard() {
       if (p1.length < 8) return ($('#e').textContent = 'Use at least 8 characters.');
       if (p1 !== p2) return ($('#e').textContent = 'The two passwords are not the same.');
       $('#go').disabled = true;
-      const r = await call('setup', 'POST', { code: W.code, password: p1, device: 'Owner', shop: { name: W.name, th: W.th, stores: W.branches } });
+      const r = await call('setup', 'POST', { code: W.code, password: p1, device: 'Owner', shop: { name: W.name, th: W.th, stores: W.branches, promptpay: W.promptpay || '', testPay: W.testPay !== false } });
       $('#go').disabled = false;
       if (!r.ok) { $('#e').textContent = errOf(r); if (r.status === 403 && ST.needCode) { W.step = 1; setTimeout(showWizard, 1500); } return; }
       LS.setItem('pc-token', r.json.token); SHOP = r.json.shop; ME = { role: 'owner' }; W.step = 4; showWizard();
@@ -228,12 +234,15 @@ function showStaff() {
 let pairTimer = null;
 async function showOwner() {
   W.branches = (SHOP && SHOP.stores || []).map((s) => ({ ...s })); W.name = SHOP && SHOP.name; W.th = SHOP && SHOP.th;
+  W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
   show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p>
     <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">Store QR posters</a></div></div>
   <div class="card"><h2>Connect a device</h2><p class="mut">For the counter iPad, kitchen tablet or pickup TV. Each code works once, for 15 minutes.</p>
     <div id="pairbox"></div><div class="actions"><button id="mk">Make a code</button></div></div>
   <div class="card"><h2>Connected devices</h2><div id="devs" class="mut">Loading…</div></div>
   <div class="card"><h2>Shop and branch</h2><div id="shopform"></div></div>
+  <div class="card" id="line"><h2>LINE login and rich menu <span class="th">(optional)</span></h2><div id="lineform"></div></div>
+  <div class="card"><h2>Customers who signed in with LINE</h2><div id="lcust" class="mut">Turn on LINE login first.</div></div>
   <div class="card"><h2>Owner password</h2><label>Current password<input id="op" type="password" autocomplete="current-password"></label>
     <label>New password (at least 8 characters)<input id="np" type="password" autocomplete="new-password"></label>
     <div class="actions"><button class="ghost" id="chpw">Change password</button></div><p class="err" id="epw"></p>
@@ -246,7 +255,85 @@ async function showOwner() {
     const r = await call('password', 'POST', { old: $('#op').value, password: $('#np').value });
     $('#epw').textContent = r.ok ? '' : errOf(r); if (r.ok) { $('#epw').innerHTML = '<span class="ok">Password changed.</span>'; $('#op').value = $('#np').value = ''; loadDevices(); }
   };
-  drawShopForm(); loadDevices();
+  drawShopForm(); drawLine(); loadDevices(); loadLineCustomers();
+  if (location.hash === '#line') setTimeout(() => { const el = $('#line'); if (el) el.scrollIntoView(); }, 50);
+}
+
+/* ---------- LINE: one LIFF ID makes the shop a LINE mini app with LINE login; a rich menu links to it ---------- */
+const LIFF_RE = /^(\d{8,12})-[A-Za-z0-9]{8,10}$/;
+function drawLine() {
+  const host = $('#lineform'); if (!host) return;
+  const L = (SHOP && SHOP.line) || {}, on = !!L.liffId, liff = on ? 'https://liff.line.me/' + L.liffId : '';
+  const links = on ? [['Order now', liff], ['My orders', liff + '?go=orders'], ['Member card', liff + '?go=me']] : [];
+  host.innerHTML = `<p class="mut">${on ? '<span class="ok">LINE login is on.</span> Customers who open the shop in LINE are signed in with their LINE account, and their member card follows them.' : 'Paste a LIFF ID to open your shop inside LINE, with LINE login, so customers keep their member card and you keep your customer list.'}</p>
+    <label>LIFF ID (looks like 2001234567-AbCdEfGh)<input id="liffid" value="${esc(L.liffId || '')}" placeholder="2001234567-AbCdEfGh" autocomplete="off"></label>
+    <label>LINE Official Account ID (optional, looks like @123abcde)<input id="lineoa" value="${esc(L.oa || '')}" placeholder="@123abcde" autocomplete="off"></label>
+    <div class="actions"><button id="saveline">Save LINE settings</button>${on ? '<button class="ghost" id="offline">Turn LINE login off</button>' : ''}</div><p class="err" id="eline"></p>
+    <details ${on ? '' : 'open'}><summary><b>How to get a LIFF ID (about 10 minutes, free)</b></summary><ol>
+      <li>Open <a href="https://developers.line.biz/console/" target="_blank" rel="noopener">LINE Developers Console</a> and log in with your LINE account. The first time, LINE asks you to agree to its developer terms.</li>
+      <li>Press <b>Create a new provider</b> and type your shop name.</li>
+      <li>Press <b>Create a LINE Login channel</b>. Region: Thailand. App types: <b>Web app</b>. Fill in the shop name and your email, then create it.</li>
+      <li>In the channel, open <b>Basic settings</b> and set <b>Linked LINE Official Account</b> to your shop's LINE account, so customers can add it as a friend.</li>
+      <li>Open the <b>LIFF</b> tab and press <b>Add</b>. Size: <b>Full</b>. Endpoint URL: <b>${esc(APP)}</b> <button class="small ghost" type="button" data-copy="${esc(APP)}">Copy</button>. Scopes: tick <b>openid</b> and <b>profile</b>. Add friend option: <b>On (normal)</b>. Press Add.</li>
+      <li>Copy the <b>LIFF ID</b> it shows, paste it above and press Save.</li>
+      <li>Back at the top of the channel, change <b>Developing</b> to <b>Published</b>. Until then only you can log in.</li>
+    </ol></details>
+    ${on ? `<h2 style="margin-top:16px">Your shop's LINE link</h2><p class="mut">Opens your shop inside LINE. Use it in the rich menu, in chats and on posters.</p>
+    <div class="dev"><code style="word-break:break-all">${esc(liff)}</code><button class="small ghost" type="button" data-copy="${esc(liff)}">Copy</button></div>
+    <div class="qr" id="lineqr"></div>
+    <h2 style="margin-top:16px">Rich menu (the buttons under your LINE chat)</h2>
+    <p class="mut">A ready-made picture with 3 buttons and your shop name, and the link for each button.</p>
+    <canvas id="rmcanvas" width="2500" height="843" style="width:100%;border:1px solid var(--line);border-radius:10px"></canvas>
+    <div class="actions"><a class="btn ghost" id="rmdl" download="rich-menu.png">Download the picture</a></div>
+    ${links.map(([n, u], i) => `<div class="dev"><div><b>Button ${'ABC'[i]}: ${n}</b><br><code style="word-break:break-all;font-size:13px">${esc(u)}</code></div><button class="small ghost" type="button" data-copy="${esc(u)}">Copy</button></div>`).join('')}
+    <details><summary><b>How to set the rich menu</b></summary><ol>
+      <li>Open <a href="https://manager.line.biz/" target="_blank" rel="noopener">LINE Official Account Manager</a> and pick your shop's account.</li>
+      <li>Go to <b>Home</b> &gt; <b>Rich menus</b> (เมนูริชแมสเสจ) and press <b>Create</b>.</li>
+      <li>Type a title, set the display period, and for <b>Template</b> pick the <b>compact</b> one with <b>3 buttons in one row</b>.</li>
+      <li><b>Upload image</b> and pick the picture you downloaded.</li>
+      <li>For buttons A, B and C set <b>Action: Link</b> and paste the links above. Press <b>Save</b>.</li>
+    </ol></details>` : ''}`;
+  host.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (e) { prompt('Copy this:', b.dataset.copy); } }; });
+  const save = async (line) => {
+    const r = await call('shop', 'PUT', { ...SHOP, line });
+    if (!r.ok) return ($('#eline').textContent = errOf(r));
+    SHOP = r.json.shop; LS.setItem('pc-shop-cache', JSON.stringify(SHOP)); drawLine(); loadLineCustomers();
+    $('#eline').innerHTML = '<span class="ok">Saved. Phones pick it up the next time the app opens.</span>';
+  };
+  $('#saveline').onclick = () => {
+    const id = $('#liffid').value.trim().replace(/^https:\/\/(liff|miniapp)\.line\.me\//, '').replace(/[/?#].*$/, ''), oa = $('#lineoa').value.trim();
+    if (id && !LIFF_RE.test(id)) return ($('#eline').textContent = 'That does not look like a LIFF ID. It is numbers, a dash, then letters and numbers, like 2001234567-AbCdEfGh.');
+    if (oa && !/^@?[A-Za-z0-9._-]{3,30}$/.test(oa)) return ($('#eline').textContent = 'The LINE Official Account ID looks like @123abcde.');
+    save(id || oa ? { liffId: id, oa } : null);
+  };
+  const off = $('#offline'); if (off) off.onclick = () => { if (confirm('Turn LINE login off? Customers can still order as guests. Their member cards stay.')) save(L.oa ? { liffId: '', oa: L.oa } : null); };
+  if (on) {
+    const q = qrcode(0, 'M'); q.addData(liff); q.make(); $('#lineqr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+    drawRichMenu(links);
+  }
+}
+function drawRichMenu(links) {
+  const c = $('#rmcanvas'); if (!c) return; const x = c.getContext('2d'); const W3 = c.width / 3, H = c.height;
+  const tiles = [['Order now', 'สั่งเลย', '#2f6b4f', 'cup'], ['My orders', 'ออเดอร์ของฉัน', '#3f7f61', 'list'], ['Member card', 'บัตรสมาชิก', '#b0893a', 'star']];
+  tiles.forEach(([en, th, col, ic], i) => {
+    const x0 = i * W3; x.fillStyle = col; x.fillRect(x0, 0, W3, H);
+    x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 6; if (i) { x.beginPath(); x.moveTo(x0, 60); x.lineTo(x0, H - 60); x.stroke(); }
+    const cx = x0 + W3 / 2; x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.lineWidth = 22; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.beginPath();
+    if (ic === 'cup') { x.moveTo(cx - 95, 170); x.lineTo(cx - 70, 400); x.lineTo(cx + 70, 400); x.lineTo(cx + 95, 170); x.closePath(); x.stroke(); x.beginPath(); x.moveTo(cx + 20, 170); x.lineTo(cx + 60, 100); x.stroke(); }
+    else if (ic === 'list') { for (let k = 0; k < 3; k++) { x.moveTo(cx - 90, 190 + k * 90); x.lineTo(cx + 110, 190 + k * 90); } x.stroke(); x.beginPath(); for (let k = 0; k < 3; k++) { x.arc(cx - 140, 190 + k * 90, 14, 0, 7); } x.fill(); }
+    else { for (let k = 0; k < 10; k++) { const r = k % 2 ? 60 : 140, a = -Math.PI / 2 + k * Math.PI / 5; x.lineTo(cx + r * Math.cos(a), 280 + r * Math.sin(a)); } x.closePath(); x.stroke(); }
+    x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = '700 120px system-ui, -apple-system, "Segoe UI", sans-serif'; x.fillText(en, cx, 590);
+    x.font = '500 84px "Noto Sans Thai", "IBM Plex Sans Thai", system-ui, sans-serif'; x.fillText(th, cx, 710);
+  });
+  x.textAlign = 'left'; x.font = '600 52px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(SHOP.name || '', 40, 70);
+  c.toBlob((b) => { const a = $('#rmdl'); if (a && b) a.href = URL.createObjectURL(b); }, 'image/png');
+}
+async function loadLineCustomers() {
+  const el = $('#lcust'); if (!el) return;
+  if (!(SHOP && SHOP.line && SHOP.line.liffId)) { el.textContent = 'Turn on LINE login first.'; return; }
+  const r = await call('line/customers'); if (!r.ok) { el.textContent = errOf(r); return; }
+  el.innerHTML = r.json.length ? `<p>${r.json.length} customer(s). Their member cards, points and orders are in the store screen under Members.</p>` + r.json.slice(0, 200).map((c) => `<div class="dev"><div style="display:flex;gap:10px;align-items:center">${c.picture ? `<img src="${esc(c.picture)}" alt="" width="36" height="36" style="border-radius:50%">` : ''}<div><b>${esc(c.name || 'LINE user')}</b><br><span class="mut">first ${new Date(c.first).toLocaleDateString()} · last ${new Date(c.last).toLocaleDateString()} · ${c.visits} visit(s)</span></div></div></div>`).join('') : 'No one yet. Customers appear here after they open the shop in LINE.';
 }
 async function makeCode() {
   const r = await call('pair/new', 'POST', {});
@@ -273,10 +360,17 @@ function drawShopForm() {
   host.innerHTML = `<label>Shop name<input id="sname" value="${esc(W.name || '')}"></label><label>Thai name<input id="sth" value="${esc(W.th || '')}"></label>
     ${W.branches.map(branchHTML).join('')}<p class="mut">The free version runs one branch. More branches come with POS Craft Pro.</p>
     <p class="mut">A branch keeps its QR code when you rename it. Removing a branch stops its QR code from working.</p>
+    <h2 style="margin-top:16px">Payments</h2>
+    <label>PromptPay number (optional: mobile number or 13-digit ID)<input id="spp" value="${esc(W.promptpay || '')}" inputmode="numeric" placeholder="0812345678"></label>
+    <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}> Test mode: show pretend payment screens so I can try ordering first</label>
+    <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
     <div class="actions"><button id="saveshop">Save shop</button></div><p class="err" id="eshop"></p>`;
-  bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; drawShopForm(); });
+  const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; };
+  bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); drawShopForm(); });
   $('#saveshop').onclick = async () => {
-    readBranches(); const r = await call('shop', 'PUT', { name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches });
+    readBranches(); readPay();
+    if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#eshop').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
+    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay });
     if (!r.ok) return ($('#eshop').textContent = errOf(r));
     SHOP = r.json.shop; LS.setItem('pc-shop-cache', JSON.stringify(SHOP)); W.branches = SHOP.stores.map((s) => ({ ...s })); $('#hname').textContent = SHOP.name;
     drawShopForm(); $('#eshop').innerHTML = '<span class="ok">Saved. Devices pick it up the next time the app opens.</span>';

@@ -1,85 +1,128 @@
-# Set up POS Craft for your shop
+# Install POS Craft for your shop, step by step
 
-ตั้งค่า POS Craft ให้ร้านของคุณ: กดปุ่มเดียวบนหน้า GitHub แล้วทำตามหน้าตั้งค่า ไม่ต้องดาวน์โหลดไฟล์ ไม่ต้องใช้คอมพิวเตอร์ในร้าน
+ติดตั้ง POS Craft ให้ร้านของคุณ ทีละขั้น: ไม่ต้องเขียนโค้ด ไม่ต้องดาวน์โหลดไฟล์ ไม่ต้องมีคอมพิวเตอร์ในร้าน ใช้มือถือหรือ iPad ก็ทำได้
 
-Think of it like setting up a new phone: you press one button to get your own copy online, then a setup screen asks a
-few questions, step by step. About 10 minutes in all. A phone or tablet with a web browser is enough.
+Think of it like opening a shop in a rented building. GitHub is the place that keeps your copy of the app, Cloudflare
+is the building that keeps it open to customers all day, and the setup screen is you putting up your shop sign.
+About 20 minutes the first time. Everything here is free.
 
-## What you need
+## Before you start: the accounts you need
 
-| For | What | Cost |
-| --- | --- | --- |
-| Putting the app online | A free **GitHub** account and a free **Cloudflare** account (the easiest choice) | Free |
-| Your own address, like order.yourshop.co.th | A domain from any registrar (optional, best before printing QR codes) | About 300 to 1,000 THB a year |
-| Shop devices | Any phone, iPad, Android tablet or computer with Safari or Chrome; a TV with a browser for the pickup screen | |
+| Account | Why | Cost | Sign up |
+| --- | --- | --- | --- |
+| **GitHub** | Keeps your own copy of POS Craft. Updates come here. | Free | [github.com/signup](https://github.com/signup) |
+| **Cloudflare** | Puts the app online and keeps your shop's data (orders, menu, members). | Free (100,000 requests a day) | [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) |
+| **LINE Official Account** (optional) | Your shop's LINE chat, with a rich menu that opens the order app. | Free plan | [manager.line.biz](https://manager.line.biz/) |
+| **LINE Developers** (optional) | Gives the LIFF ID that turns on LINE login. Use the same LINE account. | Free | [developers.line.biz/console](https://developers.line.biz/console/) |
+| **Your own web address** (optional) | `order.yourshop.co.th` instead of `yourshop.yourname.workers.dev`. Best before you print QR posters. | About 300 to 1,000 THB a year | any domain seller |
 
-Other clouds (Netlify, Vercel, AWS, Alibaba Cloud, Google Cloud, your own server) are in [CLOUDS.md](CLOUDS.md).
+Use one email you check often for all of them, and turn on two-step sign-in where it is offered.
+When a site asks you to agree to its terms, read and agree yourself: that is your shop's agreement with them.
 
-## 1. Press "Deploy to Cloudflare"
+What the shop needs: any phone, iPad, Android tablet or computer with Safari or Chrome. A TV with a web browser (or a
+cheap TV stick) for the pickup screen. No till computer, no printer needed (a receipt printer is optional).
 
-1. On the POS Craft GitHub page, press **Deploy to Cloudflare**.
-2. Sign in to Cloudflare, or make a free account.
-3. Connect your GitHub account when asked. Cloudflare makes your own copy of POS Craft there, so you can update it later.
-4. Cloudflare shows the settings it found:
-   - **Git account:** pick your GitHub account. Tick **Create private Git repository** if you don't want your copy public.
-   - **Project name:** keep `pos-craft` or type your shop's name in lowercase with dashes (`matcha-house`). It becomes
-     part of your address.
-   - **Database (DB):** Cloudflare makes a D1 database for you. Keep the suggested name.
-5. Press **Deploy**. After a minute or two you get an address like `https://pos-craft.yourname.workers.dev`.
+## Step 1. Put your copy online with the Deploy button
 
-## 2. Open your address: the setup screen
+ขั้นที่ 1 กดปุ่ม Deploy to Cloudflare บนหน้า GitHub ของ POS Craft
 
-The first time you open your new address, you see **Welcome to POS Craft** instead of the menu.
+1. Sign in to GitHub and Cloudflare in the same browser first. It saves a lot of back and forth.
+2. Open [github.com/pinkmerry/pos-craft](https://github.com/pinkmerry/pos-craft) and press **Deploy to Cloudflare**.
+3. Cloudflare opens a page called **Deploy to Workers** with the settings it found:
+   - **Git account:** press **Connect GitHub** if asked, and allow Cloudflare on your GitHub account. Then pick your
+     GitHub name. Tick **Create private Git repository** if you don't want your copy to be public.
+   - **Project name:** your shop's name in small letters with dashes, like `matcha-house`. It becomes part of your
+     address: `https://matcha-house.yourname.workers.dev`.
+   - **D1 database:** Cloudflare makes one for you. Keep the suggested name.
+4. Press **Create and deploy**. Wait one or two minutes until it says the deploy finished, then press the address.
+
+### If the button stops with an error (plan B)
+
+Sometimes the button says *"Your GitHub authorization has expired"* or *"Repository not found"*, for example when your
+Cloudflare account was linked to GitHub long ago. You don't need to remove anything. Use Cloudflare's import page:
+
+1. On GitHub, open [pinkmerry/pos-craft](https://github.com/pinkmerry/pos-craft) and press **Fork**, then
+   **Create fork**. You now have your own copy, `yourname/pos-craft`.
+2. In Cloudflare, open **Workers & Pages** > **Create** > **Import a repository** (Workers, not Pages).
+3. Pick your GitHub account and `pos-craft`. If it is not listed, press **Manage** (or **Add account**) and give
+   Cloudflare's GitHub app access to that repository. Choose *add*, not uninstall.
+4. **Project name:** `matcha-house` (small letters and dashes). **Deploy command:** `npx wrangler deploy`.
+   Leave the rest as it is and press **Create and deploy**. Cloudflare makes the D1 database by itself.
+
+Either way, from now on every change to your GitHub copy goes online by itself in about a minute.
+
+## Step 2. Open your address: the setup screen
+
+ขั้นที่ 2 เปิดที่อยู่เว็บของร้าน แล้วทำตามหน้าตั้งค่า
+
+The first time you open your new address you see **Welcome to POS Craft** instead of a menu.
 
 ![Setup, step 1](img/setup-1-welcome.png)
 
-1. **Database:** it shows *Connected: Cloudflare D1*. Nothing to do. Press **Next**.
-2. **Your shop:** type the shop name customers see, and your branch: name, Thai name, area, opening hours.
-   **Use this device's location** saves where the branch is. The free version runs one branch; many branches come with
-   POS Craft Pro. Press **Next**.
+1. **Database:** it says *Connected: Cloudflare D1*. Press **Next**.
+2. **Your shop:** the shop name customers see (and a Thai name if you like), then your branch: name, area and opening
+   hours. Press **Use this device's location** while you are at the shop, so customers see the right distance.
+   The free version runs one branch; more branches come with POS Craft Pro. Press **Next**.
 
    ![Setup, step 2](img/setup-2-shop.png)
 
-3. **Owner password:** at least 8 characters, typed twice. Only the owner uses it. Write it down somewhere safe.
+3. **Owner password:** at least 8 characters, typed twice. Only the owner uses it, so keep it somewhere safe.
 4. Press **Finish setup**. You see **Your shop is ready**.
 
-## 3. Connect the counter iPad, kitchen tablet and pickup TV
+Anyone who opens the address before you finish could do this step instead of you, so do it straight after Step 1.
 
-1. On the owner's screen press **Connect shop devices**, then **Make a code**. A QR code and an 8-letter code appear.
-   Each code works once, for 15 minutes.
+## Step 3. Connect the counter iPad, kitchen tablet and pickup TV
+
+ขั้นที่ 3 เชื่อมต่อ iPad หน้าร้าน แท็บเล็ตในครัว และจอทีวีเรียกคิว (พนักงานไม่ต้องรู้รหัสผ่านเจ้าของร้าน)
+
+1. On the owner's screen (**Shop setup**), press **Make a code**. A QR code and an 8-letter code appear. Each code
+   works once, for 15 minutes.
 
    ![Connect a device](img/setup-5-connect-device.png)
 
-2. On the iPad, open the camera and point it at the QR code, then tap the link. The iPad opens on the store screen with
-   **Live on all your devices** at the top.
-   No camera? Open `https://<your address>/setup.html` on the device and type the code under **Connect this device**.
-3. Make one code for each device. In Safari use **Share > Add to Home Screen** (Chrome: **Install app**) so it opens like an app.
-4. For the pickup TV, connect it the same way, then press **TV · branch name** on the device's setup page
-   (or open `https://<your address>/#tv=b1`; b1 is the first branch, b2 the second, and so on).
+2. On the iPad, open the camera, point it at the QR code and tap the link. The iPad opens on the store screen with
+   **Live on all your devices** at the top. No camera? Open `https://<your address>/setup.html` on it and type the code.
+3. Make one code for each device. In Safari use **Share > Add to Home Screen** (Chrome: **Install app**), so it opens
+   like an app.
+4. For the TV, connect it the same way, then press **TV** on its setup page (or open `https://<your address>/#tv=b1`).
 
-Lost a tablet? On the owner's screen, under **Connected devices**, press **Remove**. It can no longer open store screens.
+Lost a tablet? Under **Connected devices**, press **Remove**.
 
-## 4. Print the store QR posters
+## Step 4. Print the store QR poster
 
-On the owner's screen press **Store QR posters**, pick a branch, press **Print poster (A6)**. Customers scan it with the
-phone camera or LINE and land on that branch's menu, ready to order for pickup. If you will use your own domain,
-add it first (Cloudflare: your Worker > **Settings > Domains & Routes**), then print, because the QR holds the address.
+ขั้นที่ 4 พิมพ์โปสเตอร์ QR หน้าร้าน
 
-## 5. Try an order
+On the owner's screen press **Store QR posters** and **Print poster (A6)**. Customers scan it with the phone camera or
+LINE and land on your menu, ready to order for pickup. If you will use your own address, add it first (Cloudflare:
+your Worker > **Settings > Domains & Routes**), because the QR holds the address.
 
-Scan a poster with your own phone, order a drink and pay with the pretend PromptPay screen. Within a few seconds it
-appears on the counter iPad and the kitchen screen. Move it on (Start, Done) and watch the phone and the TV follow.
+## Step 5 (optional). LINE: login, mini app and rich menu
+
+ขั้นที่ 5 (ไม่บังคับ) เชื่อม LINE: ลูกค้าเปิดร้านในแอป LINE ล็อกอินด้วย LINE อัตโนมัติ และมีปุ่มสั่งที่ริชเมนู
+
+With one **LIFF ID** pasted in **Shop setup > LINE**, customers open your shop inside LINE and are signed in with their
+LINE account, so their member card follows them and you keep a customer list. A ready-made rich menu picture with
+three buttons comes with it. About 10 minutes: [LINE.md](LINE.md).
+
+## Step 6. Try an order
+
+ขั้นที่ 6 ลองสั่งจริง
+
+Scan the poster with your own phone, order a drink and pay on the pretend PromptPay screen. Within a few seconds it
+shows on the counter iPad and in the kitchen. Press **Start making**, then **Done**, and watch the phone and the TV follow.
 
 ![The order on the counter iPad](img/setup-10-ipad-order.png)
 
 ## Good to know
 
-- **Payments are pretend in v0.2.** Staff confirm a PromptPay transfer by eye; nothing checks the bank yet.
-- **Points and wallet** are worked out on the customer's phone in this version, so don't sell wallet top-ups yet.
-- **Free limits.** Cloudflare's free plan allows 100,000 server requests a day. Each open shop screen checks for new
-  orders about every 2.5 seconds (every 20 seconds when hidden). Three shop screens open for 12 hours use about
-  50,000 a day, so a busy shop with many screens may want Cloudflare's paid Workers plan. Menu pages and pictures don't count.
-- **Updates.** Your copy lives in your GitHub account. When a new POS Craft comes out, update your copy there and
-  Cloudflare puts it online by itself.
-- **Forgot the owner password?** Someone with access to your cloud account can reset it; see
+- **Payments are pretend in this version.** Staff check a PromptPay transfer by eye; nothing checks the bank yet.
+  Points and the shop wallet are worked out on the customer's phone, so don't sell wallet top-ups yet.
+- **Pickup only.** POS Craft is for order-ahead and pickup at the counter. There is no delivery or rider screen.
+- **Free limits.** Cloudflare's free plan allows 100,000 requests a day. Each open shop screen checks for new orders
+  about every 2.5 seconds (every 20 seconds when hidden). Three shop screens open for 12 hours use about 50,000 a day.
+- **Updates.** Your copy lives in your GitHub account, and Cloudflare puts every change to it online by itself.
+  A copy made with plan B (a fork) updates with one press of **Sync fork** on its GitHub page. A copy made by the
+  Deploy button is a separate repository; each POS Craft release says how to bring it up to date.
+- **Forgot the owner password?** Someone with access to your Cloudflare account can reset it; see
   [CLOUDS.md](CLOUDS.md#reset-the-owner-password).
+- **Other clouds** (Netlify, Vercel, AWS, Alibaba Cloud, Google Cloud, your own server): [CLOUDS.md](CLOUDS.md).
