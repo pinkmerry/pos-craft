@@ -1,0 +1,14 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - pc-data:/data        # the shop's data; back up this volume
+    environment:
+      SETUP_CODE: ""           # optional: a code the first-run setup screen asks for
+      # SUPABASE_URL: "https://xxxx.supabase.co"      # optional: keep data in Supabase instead of the SQLite file
+      # SUPABASE_SECRET_KEY: "sb_secret_..."
+    restart: unless-stopped
+volumes:
+  pc-data:

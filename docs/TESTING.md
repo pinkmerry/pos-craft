@@ -1,0 +1,35 @@
+# Install test results (v0.2, Dec 28, 2026)
+
+Each run started from a fresh `git clone` of this repository and an empty database, then ran
+`scripts/test-install.cjs` in headless Chromium. The test acts like the people who would really do it:
+
+1. The owner opens the new address and meets the setup wizard (and, with Supabase, the SQL step).
+2. Owner types the shop name and two branches, sets the password (a mismatched one is caught), finishes setup.
+3. Owner makes a connect-device code; its QR is read back with a QR reader like a camera would.
+4. Owner opens the store QR posters; the poster for branch 1 is read back as that branch's link.
+5. A counter iPad (820 × 1180) opens the connect-device link and lands on the store screen, live.
+6. A customer phone (390 × 844) opens the branch poster link and orders a drink tap by tap, PromptPay (pretend).
+7. The order reaches the iPad with its pickup code; staff tap Start; the phone sees "making".
+8. A second phone sees the order in the queue without the pickup code or customer; it cannot change the menu or cancel
+   someone else's order; opening the store side sends it to sign-in; a wrong owner password is refused.
+9. The owner opens the pickup TV for branch 1 and sees the order number.
+10. The owner removes the iPad; the iPad loses the store screens.
+11. The phone app is installable and opens with no internet.
+12. No script errors on any device.
+
+| Where it ran | How | Result |
+| --- | --- | --- |
+| Cloudflare Workers + D1 | `npm install`, `npx wrangler dev` (Cloudflare's own local runtime, local D1) | 31/31 |
+| Docker (SQLite file) | `docker compose up -d --build`; data still there after a restart | 31/31 |
+| Supabase | `server/node.js` with SUPABASE_URL/SUPABASE_SECRET_KEY against local Postgres 16 + PostgREST 12 (the engine behind Supabase's REST API), schema pasted from `app/supabase-schema.sql` | 33/33 |
+| Netlify Function + Supabase | `netlify/functions/api.mjs` called the way Netlify calls it, same database | 31/31 |
+| Vercel Function + Supabase | `api/index.js` called through `vercel.json`'s rewrite, same database | 31/31 |
+| Plain web host, no server | `python3 -m http.server` on `app/`: one-device demo, setup page explains it, demo QR works | 6/6 |
+| Cloudflare deploy check | `npx wrangler deploy --dry-run`: bundles, finds the D1 and assets bindings | OK |
+
+## Not tested yet (needs real accounts or devices)
+
+- Pressing the real Deploy buttons: needs a public GitHub repository and Cloudflare, Netlify or Vercel accounts.
+- A real Supabase project (the new `sb_secret_` keys go in the `apikey` header, as Supabase documents).
+- AWS, Alibaba Cloud and Google Cloud: the guides use the tested Docker image, but no cloud account was used.
+- Real iPhones, iPads, Android tablets, the LINE in-app browser and a TV browser.

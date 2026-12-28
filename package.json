@@ -1,0 +1,23 @@
+{
+  "name": "pos-craft",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Free ordering and POS for Thai tea shops: order ahead for pickup, kitchen screen, counter POS, pickup TV.",
+  "type": "module",
+  "scripts": {
+    "start": "node --no-warnings server/node.js",
+    "dev:cloudflare": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build:app": "python3 scripts/make-app.py"
+  },
+  "engines": { "node": ">=22.13" },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": { "description": "The shop's database (Cloudflare D1). Keep the suggested name, or type any name you like. Cloudflare makes it for you." },
+      "SETUP_CODE": { "description": "Optional. If you type a code here, the setup screen asks for it, so nobody else can set up your shop first. Leave empty to skip." }
+    }
+  }
+}

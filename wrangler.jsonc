@@ -1,0 +1,21 @@
+// Cloudflare settings for POS Craft. The "Deploy to Cloudflare" button reads this file, makes the D1 database for you
+// and puts the app online. You do not need to edit anything here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pos-craft",
+  "main": "worker.js",
+  "compatibility_date": "2025-12-01",
+  "assets": {
+    "directory": "./app",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "pos-craft-db" }
+  ],
+  "vars": {
+    // Optional: a code the person setting up the shop must type on first run. Leave empty to skip.
+    "SETUP_CODE": ""
+  },
+  "observability": { "enabled": true }
+}

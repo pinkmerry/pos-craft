@@ -1,0 +1,24 @@
+# Netlify settings for POS Craft. The "Deploy to Netlify" button reads this file.
+# Netlify serves the app folder and runs the shop API as a Netlify Function. The data lives in Supabase.
+[build]
+  publish = "app"
+  command = "echo 'No build step needed'"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# The Deploy button asks for these. Find both in Supabase: the project URL in the Connect dialog, the secret key in Settings > API Keys.
+[template.environment]
+  SUPABASE_URL = "Supabase project URL, like https://abcd1234.supabase.co"
+  SUPABASE_SECRET_KEY = "Supabase secret key (starts with sb_secret_) or the older service_role key. It stays on the server."

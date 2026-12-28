@@ -1,0 +1,10 @@
+.git
+docs
+scripts
+*.md
+node_modules
+.wrangler
+data
+test-shots
+api
+netlify

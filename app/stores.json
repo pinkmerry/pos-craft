@@ -1,0 +1,107 @@
+[
+ {
+  "id": "siam",
+  "name": "Siam Square One",
+  "th": "สยามสแควร์วัน"
+ },
+ {
+  "id": "chidlom",
+  "name": "Central Chidlom",
+  "th": "เซ็นทรัล ชิดลม"
+ },
+ {
+  "id": "samyan",
+  "name": "Samyan Mitrtown",
+  "th": "สามย่านมิตรทาวน์"
+ },
+ {
+  "id": "victory",
+  "name": "Victory Monument",
+  "th": "อนุสาวรีย์ชัยฯ"
+ },
+ {
+  "id": "asok",
+  "name": "Terminal 21 Asok",
+  "th": "เทอร์มินอล 21 อโศก"
+ },
+ {
+  "id": "phromphong",
+  "name": "EmQuartier",
+  "th": "เอ็มควอเทียร์"
+ },
+ {
+  "id": "thonglor",
+  "name": "Thonglor 13",
+  "th": "ทองหล่อ 13"
+ },
+ {
+  "id": "ekkamai",
+  "name": "Gateway Ekamai",
+  "th": "เกทเวย์ เอกมัย"
+ },
+ {
+  "id": "onnut",
+  "name": "Century On Nut",
+  "th": "เซ็นจูรี่ อ่อนนุช"
+ },
+ {
+  "id": "silom",
+  "name": "Silom Complex",
+  "th": "สีลมคอมเพล็กซ์"
+ },
+ {
+  "id": "sathorn",
+  "name": "Sathorn Square",
+  "th": "สาทรสแควร์"
+ },
+ {
+  "id": "iconsiam",
+  "name": "ICONSIAM",
+  "th": "ไอคอนสยาม"
+ },
+ {
+  "id": "ari",
+  "name": "Ari",
+  "th": "อารีย์"
+ },
+ {
+  "id": "chatuchak",
+  "name": "JJ Mall Chatuchak",
+  "th": "เจเจมอลล์ จตุจักร"
+ },
+ {
+  "id": "ladprao",
+  "name": "Central Ladprao",
+  "th": "เซ็นทรัล ลาดพร้าว"
+ },
+ {
+  "id": "ngamwongwan",
+  "name": "The Mall Ngamwongwan",
+  "th": "เดอะมอลล์ งามวงศ์วาน"
+ },
+ {
+  "id": "ratchada",
+  "name": "Ratchada",
+  "th": "รัชดา"
+ },
+ {
+  "id": "rama9",
+  "name": "Central Rama 9",
+  "th": "เซ็นทรัล พระราม 9"
+ },
+ {
+  "id": "bangkapi",
+  "name": "The Mall Bangkapi",
+  "th": "เดอะมอลล์ บางกะปิ"
+ },
+ {
+  "id": "bangna",
+  "name": "Mega Bangna",
+  "th": "เมกาบางนา"
+ },
+ {
+  "id": "ladkrabang",
+  "name": "Ladkrabang",
+  "th": "ลาดกระบัง"
+ }
+]

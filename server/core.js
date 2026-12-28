@@ -1,0 +1,270 @@
+/* POS Craft shop API. One file, the same on every cloud.
+   It runs on Cloudflare Workers, Netlify Functions, Vercel Functions and plain Node (Docker), because it only uses
+   web-standard Request, Response and crypto.subtle. Where the data lives is a "store" (see stores.js):
+   Cloudflare D1, SQLite on disk, or Supabase.
+
+   Who can do what
+   - Anyone (a customer phone): read the menu, shop settings and store status; place an order; see and cancel their own
+     orders; keep their own member card. Other people's orders come back with names, notes and pickup codes removed,
+     so the phone can still work out the queue and wait time.
+   - Staff (a shop device joined with a "Connect device" code): everything on the store screens.
+   - Owner (signed in with the shop password): staff rights plus shop settings, devices and password.
+
+   Endpoints (all JSON, under /api):
+     GET  status            what database is connected, whether the shop is set up
+     POST setup             first run: shop name, branches, owner password
+     POST login | logout    owner password
+     GET  me                who this device is
+     GET  shop | PUT shop   shop name and branches
+     POST pair/new          owner: make a one-time code to connect a device
+     POST pair              a device swaps that code for its own key
+     GET  devices | DELETE devices/<id>
+     POST password          owner: change password
+     GET  changes?since=N   everything that changed after revision N
+     PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
+*/
+
+export const VERSION = '0.2.0';
+const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
+const MAX_DOC = 300 * 1024;
+const SESSION_DAYS = 180;
+const PAIR_MIN = 15;
+const enc = new TextEncoder();
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});
+const fail = (status, error, extra) => json({ error, ...(extra || {}) }, status);
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const rand = (n = 32) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const code = (n = 8) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map((b) => CODE_ABC[b % CODE_ABC.length]).join(''); };
+const sameText = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+
+/* Workers allow at most 100,000 PBKDF2 rounds, so every cloud uses that */
+async function hashPw(pw, salt) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000 }, key, 256);
+  return hex(bits);
+}
+
+/* what a customer phone may see of someone else's order: enough for the queue and wait time, nothing personal */
+const PRIVATE_ORDER = ['customer', 'memberId', 'note', 'addr', 'addrId', 'etax', 'group', 'pickupCode', 'phone', 'name', 'level',
+  'couponKey', 'couponId', 'ptsEarn', 'ptsUsed', 'ptsVal', 'pay', 'cancelWhy', 'refund', 'tel', 'email', 'lineName', 'rider'];
+function redactOrder(o) {
+  if (!o || typeof o !== 'object') return o;
+  const r = { ...o };
+  for (const k of PRIVATE_ORDER) delete r[k];
+  r.customer = null;
+  if (Array.isArray(r.items)) r.items = r.items.map((l) => { const x = { ...l }; delete x.who; delete x.note; return x; });
+  return r;
+}
+
+/* The free version runs one shop with one branch. Many branches are part of POS Craft Pro. */
+export const MAX_BRANCHES = 1;
+const ONE_BRANCH = 'The free version of POS Craft runs one branch. Many branches come with POS Craft Pro.';
+
+function cleanStores(list) {
+  if (!Array.isArray(list) || !list.length || list.length > 50) return null;
+  const seen = new Set(); const out = [];
+  for (const s of list) {
+    const name = String(s && s.name || '').trim().slice(0, 60);
+    if (!name) return null;
+    let id = String(s.id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
+    if (!id || seen.has(id)) { let i = out.length + 1; while (seen.has('b' + i)) i++; id = 'b' + i; }
+    seen.add(id);
+    const hhmm = (v, d) => (/^([01]\d|2[0-4]):[0-5]\d$/.test(String(v || '')) ? String(v) : d);
+    const num = (v, d) => (Number.isFinite(+v) && v !== '' && v != null ? +v : d);
+    out.push({
+      id, name, th: String(s.th || '').trim().slice(0, 60), area: String(s.area || '').trim().slice(0, 80),
+      open: hhmm(s.open, '10:00'), close: hhmm(s.close, '22:00'), h24: !!s.h24, locker: !!s.locker,
+      lat: num(s.lat, 13.7563), lng: num(s.lng, 100.5018), q: 0,
+    });
+  }
+  return out;
+}
+function cleanShop(x) {
+  const name = String(x && x.name || '').trim().slice(0, 60);
+  const stores = cleanStores(x && x.stores);
+  if (!name || !stores) return null;
+  return { id: 'info', name, th: String(x.th || '').trim().slice(0, 60), stores, promptpay: String(x.promptpay || '').replace(/[^0-9]/g, '').slice(0, 13) };
+}
+
+export async function handle(req, env, store, opts = {}) {
+  const url = new URL(req.url);
+  const path = (opts.path != null ? opts.path : url.pathname.replace(/^\/api\/?/, '')).replace(/^\/+|\/+$/g, '');
+  const method = req.method.toUpperCase();
+  if (method === 'OPTIONS') return new Response(null, { status: 204 });
+
+  let ready;
+  try { ready = await store.ready(); } catch (e) { ready = { ok: false, error: String(e && e.message || e) }; }
+  if (path === 'status') {
+    const owner = ready.ok ? await store.get('_auth/owner').catch(() => null) : null;
+    return json({
+      ok: !!ready.ok, version: VERSION, backend: store.kind, backendName: store.label,
+      dbReady: !!ready.ok, needSql: !!ready.needSql, dbError: ready.ok ? undefined : ready.error,
+      setup: !!owner, needCode: !owner && !!(env.SETUP_CODE && String(env.SETUP_CODE).trim()),
+    });
+  }
+  if (!ready.ok) return fail(503, ready.needSql ? 'The database has no POS Craft table yet. Open setup.html to finish.' : 'Database not reachable', { needSql: !!ready.needSql });
+
+  const body = method === 'POST' || method === 'PUT' ? await req.json().catch(() => null) : null;
+  if ((method === 'POST' || method === 'PUT') && (req.headers.get('content-length') | 0) > MAX_DOC + 4096) return fail(413, 'Too big');
+
+  /* who is asking */
+  const auth = req.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  let sess = null, sessKey = null;
+  if (token) {
+    sessKey = '_sess/' + (await sha('s:' + token)).slice(0, 40);
+    const s = await store.get(sessKey);
+    if (s && s.data && s.data.exp > Date.now()) sess = s.data;
+  }
+  const role = sess ? sess.role : 'guest';
+  const isStaff = role === 'owner' || role === 'staff';
+  const isOwner = role === 'owner';
+  const dev = String(req.headers.get('x-poscraft-device') || '').slice(0, 80);
+  const devOwner = dev.length >= 16 ? (await sha('d:' + dev)).slice(0, 32) : null;
+
+  const newSession = async (r, name) => {
+    const t = rand(32);
+    const key = '_sess/' + (await sha('s:' + t)).slice(0, 40);
+    const now = Date.now();
+    await store.put({ path: key, coll: '_sess', id: key.slice(6), data: { role: r, name: String(name || '').slice(0, 40) || (r === 'owner' ? 'Owner' : 'Shop device'), created: now, exp: now + SESSION_DAYS * 864e5 } });
+    return t;
+  };
+
+  if (path === 'setup' && method === 'POST') {
+    if (await store.get('_auth/owner')) return fail(409, 'This shop is already set up. Sign in instead.');
+    const need = env.SETUP_CODE && String(env.SETUP_CODE).trim();
+    if (need && !sameText(String(body && body.code || '').trim(), need)) return fail(403, 'The setup code is not right.');
+    const pw = String(body && body.password || '');
+    if (pw.length < 8) return fail(400, 'Use a password of at least 8 characters.');
+    if (body && body.shop && Array.isArray(body.shop.stores) && body.shop.stores.length > MAX_BRANCHES) return fail(400, ONE_BRANCH);
+    const shop = cleanShop(body && body.shop);
+    if (!shop) return fail(400, 'Add the shop name and at least one branch.');
+    const salt = rand(16);
+    await store.put({ path: '_auth/owner', coll: '_auth', id: 'owner', data: { salt, hash: await hashPw(pw, salt), at: Date.now() } });
+    await store.put({ path: 'shop/info', coll: 'shop', id: 'info', data: shop });
+    return json({ ok: true, token: await newSession('owner', body && body.device), role: 'owner', shop });
+  }
+
+  if (path === 'login' && method === 'POST') {
+    const owner = await store.get('_auth/owner');
+    if (!owner) return fail(409, 'This shop is not set up yet.');
+    const lock = (await store.get('_auth/fail'))?.data || { n: 0, until: 0 };
+    if (lock.until > Date.now()) return fail(429, 'Too many wrong passwords. Try again in a few minutes.');
+    const ok = sameText(await hashPw(String(body && body.password || ''), owner.data.salt), owner.data.hash);
+    if (!ok) {
+      const n = (lock.until && lock.until < Date.now() ? 0 : lock.n) + 1;
+      await store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: n >= 8 ? 0 : n, until: n >= 8 ? Date.now() + 10 * 60000 : 0 } });
+      return fail(401, 'That password is not right.');
+    }
+    if (lock.n) await store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: 0, until: 0 } });
+    return json({ ok: true, token: await newSession('owner', body && body.device), role: 'owner' });
+  }
+  if (path === 'logout' && method === 'POST') { if (sessKey && sess) await store.del(sessKey); return json({ ok: true }); }
+  if (path === 'me') return json({ role, name: sess ? sess.name : null });
+
+  if (path === 'shop') {
+    if (method === 'GET') { const s = await store.get('shop/info'); return json(s ? s.data : null); }
+    if (method === 'PUT') {
+      if (!isOwner) return fail(403, 'Only the owner can change shop settings.');
+      if (body && Array.isArray(body.stores) && body.stores.length > MAX_BRANCHES) return fail(400, ONE_BRANCH);
+      const shop = cleanShop(body); if (!shop) return fail(400, 'Add the shop name and at least one branch.');
+      const rev = await store.put({ path: 'shop/info', coll: 'shop', id: 'info', data: shop });
+      return json({ ok: true, rev, shop });
+    }
+  }
+
+  if (path === 'pair/new' && method === 'POST') {
+    if (!isOwner) return fail(403, 'Sign in as the owner to connect a device.');
+    const c = code(8); const exp = Date.now() + PAIR_MIN * 60000;
+    await store.put({ path: '_pair/' + c, coll: '_pair', id: c, data: { exp, name: String(body && body.name || '').slice(0, 40) } });
+    return json({ code: c, exp });
+  }
+  if (path === 'pair' && method === 'POST') {
+    const c = String(body && body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const p = c.length === 8 ? await store.get('_pair/' + c) : null;
+    if (!p || p.deleted || !p.data || p.data.exp < Date.now()) return fail(400, 'That code is wrong or too old. Make a new one on the owner screen.');
+    await store.del('_pair/' + c);
+    return json({ ok: true, token: await newSession('staff', (body && body.name) || p.data.name || 'Shop device'), role: 'staff' });
+  }
+  if (path === 'devices' && method === 'GET') {
+    if (!isOwner) return fail(403, 'Owner only');
+    const list = await store.list('_sess');
+    return json(list.filter((r) => r.data && r.data.exp > Date.now()).map((r) => ({ id: r.id, role: r.data.role, name: r.data.name, created: r.data.created, me: r.path === sessKey })));
+  }
+  if (path.startsWith('devices/') && method === 'DELETE') {
+    if (!isOwner) return fail(403, 'Owner only');
+    await store.del('_sess/' + path.slice(8).replace(/[^a-f0-9]/g, ''));
+    return json({ ok: true });
+  }
+  if (path === 'password' && method === 'POST') {
+    if (!isOwner) return fail(403, 'Owner only');
+    const owner = await store.get('_auth/owner');
+    if (!sameText(await hashPw(String(body && body.old || ''), owner.data.salt), owner.data.hash)) return fail(401, 'The current password is not right.');
+    const pw = String(body && body.password || ''); if (pw.length < 8) return fail(400, 'Use at least 8 characters.');
+    const salt = rand(16);
+    await store.put({ path: '_auth/owner', coll: '_auth', id: 'owner', data: { salt, hash: await hashPw(pw, salt), at: Date.now() } });
+    /* a new password signs every other device out, so an old password cannot linger */
+    for (const r of await store.list('_sess')) if (r.path !== sessKey) await store.del(r.path);
+    return json({ ok: true });
+  }
+
+  if (path === 'changes' && method === 'GET') {
+    const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
+    const rows = await store.changes(since, 500, PUBLIC);
+    const out = [];
+    for (const r of rows) {
+      if (since === 0 && r.deleted) continue;
+      if (isStaff) { out.push({ p: r.path, d: r.deleted ? null : r.data, r: r.rev }); continue; }
+      if (r.coll === 'members') { if (devOwner && r.owner === devOwner) out.push({ p: r.path, d: r.deleted ? null : r.data, r: r.rev }); else if (r.deleted) out.push({ p: r.path, d: null, r: r.rev }); continue; }
+      if (r.coll === 'orders') { out.push({ p: r.path, d: r.deleted ? null : (devOwner && r.owner === devOwner ? r.data : redactOrder(r.data)), r: r.rev }); continue; }
+      out.push({ p: r.path, d: r.deleted ? null : r.data, r: r.rev });
+    }
+    const last = rows.length ? rows[rows.length - 1].rev : since;
+    return json({ rev: last, more: rows.length >= 500, role, docs: out });
+  }
+
+  const m = path.match(/^doc\/([a-z]+)\/([A-Za-z0-9_.:-]{1,80})$/);
+  if (m) {
+    const [, coll, id] = m; const p = coll + '/' + id;
+    if (!PUBLIC.includes(coll) || coll === 'shop') return fail(400, 'Unknown collection');
+    const cur = await store.get(p);
+    if (method === 'DELETE') {
+      if (!isOwner && !(isStaff && coll === 'menu')) return fail(403, 'Only the owner can delete this.');
+      const rev = await store.del(p); return json({ ok: true, rev });
+    }
+    if (method !== 'PUT') return fail(405, 'Use PUT');
+    const data = body && body.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return fail(400, 'Send {data: {...}}');
+    if (JSON.stringify(data).length > MAX_DOC) return fail(413, 'Too big');
+    if (coll !== 'config' && data.id !== id) return fail(400, 'The id inside must match the address');
+    let owner = cur ? cur.owner : null;
+    if (!isStaff) {
+      if (!devOwner) return fail(401, 'This device has no id. Reload the page.');
+      if (coll === 'orders') {
+        if (cur && !cur.deleted) {
+          if (cur.owner !== devOwner) return fail(403, 'Not your order');
+          const was = cur.data && cur.data.status;
+          if (data.status !== was && data.status !== 'cancelled') return fail(403, 'Only the shop can move an order on.');
+          if (data.status === 'cancelled' && was !== 'paid') return fail(403, 'The shop has started this order. Ask at the counter.');
+        } else {
+          if (data.status !== 'paid') return fail(403, 'New orders start as paid');
+          const recent = await store.countRecent('orders', devOwner, Date.now() - 10 * 60000);
+          if (recent >= 20) return fail(429, 'Too many orders from this phone. Wait a few minutes.');
+          owner = devOwner;
+        }
+      } else if (coll === 'members') {
+        if (cur && !cur.deleted && cur.owner && cur.owner !== devOwner) return fail(403, 'Not your member card');
+        owner = devOwner;
+      } else return fail(403, 'Staff only. Connect this device on the owner screen first.');
+    }
+    const rev = await store.put({ path: p, coll, id, data, owner });
+    if (Math.random() < 0.02) store.purge(Date.now() - 60 * 864e5).catch(() => {});
+    return json({ ok: true, rev });
+  }
+  return fail(404, 'Not found');
+}
