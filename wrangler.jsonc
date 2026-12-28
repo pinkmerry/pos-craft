@@ -13,9 +13,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "pos-craft-db" }
   ],
-  "vars": {
-    // Optional: a code the person setting up the shop must type on first run. Leave empty to skip.
-    "SETUP_CODE": ""
-  },
+  // Optional: to make the first-run setup screen ask for a code, add a variable SETUP_CODE in
+  // Cloudflare > your Worker > Settings > Variables and Secrets. Not set here, so the deploy form has nothing to fill in.
   "observability": { "enabled": true }
 }

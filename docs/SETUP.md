@@ -21,11 +21,11 @@ Other clouds (Netlify, Vercel, AWS, Alibaba Cloud, Google Cloud, your own server
 2. Sign in to Cloudflare, or make a free account.
 3. Connect your GitHub account when asked. Cloudflare makes your own copy of POS Craft there, so you can update it later.
 4. Cloudflare shows the settings it found:
-   - **Project name:** keep `pos-craft` or type your shop's name. It becomes part of your address.
+   - **Git account:** pick your GitHub account. Tick **Create private Git repository** if you don't want your copy public.
+   - **Project name:** keep `pos-craft` or type your shop's name in lowercase with dashes (`matcha-house`). It becomes
+     part of your address.
    - **Database (DB):** Cloudflare makes a D1 database for you. Keep the suggested name.
-   - **SETUP_CODE:** optional. Type a code here if you want the setup screen to ask for it, so nobody else can set up
-     your shop before you do. Leave it empty to skip.
-5. Press **Create and deploy**. After a minute or two you get an address like `https://pos-craft.yourname.workers.dev`.
+5. Press **Deploy**. After a minute or two you get an address like `https://pos-craft.yourname.workers.dev`.
 
 ## 2. Open your address: the setup screen
 
