@@ -52,8 +52,9 @@ Read and agree yourself: it is your shop's agreement with LINE.
 6. At the top of the channel, change **Developing** to **Published**. While it says Developing, only you (and testers
    you add under **Roles**) can sign in.
 
-LINE now recommends **LINE MINI App** channels for new LIFF apps. A LINE MINI App channel gives a LIFF ID in the same
-way, and POS Craft works with either. The LINE Login channel above is quicker to start with and needs no review.
+LINE's console says LIFF will become part of **LINE MINI App**. For now LINE MINI App channels can only be made by
+shops in Japan (and approved ones in Taiwan), so in Thailand use the LINE Login channel above. LINE says existing and
+new LIFF apps keep working. If you ever move to a LINE MINI App channel, paste its LIFF ID the same way.
 
 ## Part 2. Paste it into POS Craft
 

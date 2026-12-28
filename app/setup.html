@@ -323,7 +323,7 @@ function drawRichMenu(links) {
     if (ic === 'cup') { x.moveTo(cx - 95, 170); x.lineTo(cx - 70, 400); x.lineTo(cx + 70, 400); x.lineTo(cx + 95, 170); x.closePath(); x.stroke(); x.beginPath(); x.moveTo(cx + 20, 170); x.lineTo(cx + 60, 100); x.stroke(); }
     else if (ic === 'list') { for (let k = 0; k < 3; k++) { x.moveTo(cx - 90, 190 + k * 90); x.lineTo(cx + 110, 190 + k * 90); } x.stroke(); x.beginPath(); for (let k = 0; k < 3; k++) { x.arc(cx - 140, 190 + k * 90, 14, 0, 7); } x.fill(); }
     else { for (let k = 0; k < 10; k++) { const r = k % 2 ? 60 : 140, a = -Math.PI / 2 + k * Math.PI / 5; x.lineTo(cx + r * Math.cos(a), 280 + r * Math.sin(a)); } x.closePath(); x.stroke(); }
-    x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = '700 120px system-ui, -apple-system, "Segoe UI", sans-serif'; x.fillText(en, cx, 590);
+    x.textAlign = 'center'; x.fillStyle = '#fff'; let fz = 120; do { x.font = '700 ' + fz + 'px system-ui, -apple-system, "Segoe UI", sans-serif'; fz -= 4; } while (x.measureText(en).width > W3 - 140 && fz > 60); x.fillText(en, cx, 590);
     x.font = '500 84px "Noto Sans Thai", "IBM Plex Sans Thai", system-ui, sans-serif'; x.fillText(th, cx, 710);
   });
   x.textAlign = 'left'; x.font = '600 52px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(SHOP.name || '', 40, 70);
