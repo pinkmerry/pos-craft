@@ -57,6 +57,8 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ### 0.3.2 (Dec 29, 2026)
 - Update guide: how to add the **Update POS Craft** button to a copy made before 0.3.1.
+- With test mode off, the customer now sees "Order placed" (not "Payment received") until staff tap **Mark paid**.
+- The store's **Finished today** list shows only today's orders.
 
 ### 0.3.1 (Dec 29, 2026)
 - **Updates:** Shop setup tells the owner when a new POS Craft is ready, and the **Update POS Craft** button on

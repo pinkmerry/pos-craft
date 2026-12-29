@@ -2044,7 +2044,7 @@ function finishPay() {
     const first = items.find((l) => !isSnack(l)); if (first) y.usual = cartLine(first);
   });
   C.pending = null; C.cart = []; C.note = ''; C.slot = 'asap'; C.day = 0; C.coupon = 'auto'; C.usePts = false; C.group = null; C.sheet = null; C.view = o.id; C.screen = 'order';
-  pushNote('Payment received · ' + o.no, sched ? `Pre-order for ${dayLabel(o.slot)} ${hm(o.slot)} confirmed` : x.ch === 'line' ? 'We will message you here in LINE when it is ready' : 'Keep this page open, or check Orders for updates', o.id);
+  pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no, sched ? `Pre-order for ${dayLabel(o.slot)} ${hm(o.slot)} confirmed` : x.ch === 'line' ? 'We will message you here in LINE when it is ready' : 'Keep this page open, or check Orders for updates', o.id);
   render(true);
 }
 /* what the customer chose when they tapped Pay */
@@ -2340,7 +2340,7 @@ const sortT = (o) => (o.slot && o.slot !== 'asap' ? o.slot - 10 * 60000 : o.crea
 function queueHTML() {
   const os = storeOrders().sort((a, b) => sortT(a) - sortT(b));
   const col = (sts, title) => { const l = os.filter((o) => sts.includes(o.status)); return `<div class="col"><h4><span>${title}</span><span>${l.length}</span></h4>${l.length ? l.map(ocHTML).join('') : '<div class="empty">Nothing here</div>'}</div>`; };
-  const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled').sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
   return `${prepLine()}<div class="cols">${col(['paid'], LIVEPAY ? 'New' : 'New · paid')}${col(['making'], 'Making')}${col(['ready', 'delivering'], 'Ready · out')}</div>
   <h4 class="sh4">Finished today</h4>${done.length ? `<div class="panel" style="padding:6px 12px">${done.map((o) => `<div class="tg" style="cursor:default"><span><b>${esc(o.no)}</b> <span class="smut">${esc(o.items.map((l) => l.qty + '× ' + l.name).join(', '))}</span></span><span class="smut">${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + ({ customer: ' · customer confirmed', locker: ' · from locker', auto: '', staff: '' }[o.doneBy] || '')}${o.rating ? ' · ' + '★'.repeat(o.rating.stars) : ''}</span></div>`).join('')}</div>` : '<div class="empty">No finished orders yet</div>'}`;
 }

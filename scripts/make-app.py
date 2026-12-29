@@ -204,6 +204,8 @@ rep2("  cancel: (v) => { const o = S.orders[v];", "  markpaid: (v) => { const o 
 rep2('<button class="card wallet" data-a="go" data-v="wallet">', '${LIVEPAY ? \'\' : `<button class="card wallet" data-a="go" data-v="wallet">')
 rep2('<span class="linkbtn">Top up ›</span></button>', '<span class="linkbtn">Top up ›</span></button>`}')
 rep2("col(['paid'], 'New · paid')", "col(['paid'], LIVEPAY ? 'New' : 'New · paid')")
+rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
+rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
 
 # the view (customer, store, both, screen) is kept per browser tab, so two tabs on one device can show different views

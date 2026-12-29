@@ -205,6 +205,7 @@ async function serverRun(browser) {
   const o2 = await until(() => other.evaluate(() => Object.values(__poscraft.S.orders).find((o) => o.customer === PosCraftDB.me)));
   ok(!!o2 && o2.unpaid === true && o2.pay === 'counter', `order ${o2 && o2.no} is placed straight away, marked to pay at the counter`);
   ok(/To pay ฿\d+ at the counter/.test(await text(other, '#phone')), 'the customer sees "To pay at the counter"');
+  ok(!/Payment received/.test(await text(other, 'body')), 'no "Payment received" note for an order that is not paid yet');
   await other.shot('13b-pay-at-counter');
   const fake = await other.evaluate(async () => { const id = 'x' + Date.now(); await fetch('api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { id, no: 'A099', status: 'paid', store: 'b1', total: 65, items: [], unpaid: false, createdAt: Date.now() } }) }); return id; });
   const fakeSeen = await until(() => ipad.evaluate((id) => __poscraft.S.orders[id] || null, fake), 8000);
