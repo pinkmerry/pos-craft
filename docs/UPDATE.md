@@ -55,6 +55,9 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.3.3 (Dec 29, 2026)
+- Phones and iPads always check for a new version when the app opens, so an update shows straight away.
+
 ### 0.3.2 (Dec 29, 2026)
 - Update guide: how to add the **Update POS Craft** button to a copy made before 0.3.1.
 - With test mode off, the customer now sees "Order placed" (not "Payment received") until staff tap **Mark paid**.
