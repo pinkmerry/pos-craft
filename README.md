@@ -78,7 +78,7 @@ At setup (and later in Shop setup or the store's **Admin** tab) the owner picks:
 
 The owner signs in with the password set during setup. Counter iPads, kitchen tablets and the pickup TV join with a
 **Connect a device** QR code from the owner's screen, so staff never need the password. The owner can remove a device
-at any time. Customer phones never see store screens, other people's names or pickup codes.
+at any time. Customer phones never see store screens, other people's names or pickup codes. Each staff member can join with their own code under **Shop setup > Staff**, so the owner sees who is signed in where and can remove one person in one tap.
 
 ## What is free and what is paid
 

@@ -109,7 +109,7 @@
     document.documentElement.classList.toggle('pc-guest', !M.isStaff());
     const top = document.querySelector('.top'); if (!top) return;
     const b = top.querySelector('.brand'); if (b && M.shop && M.shop.name) b.textContent = M.shop.name;
-    const d = top.querySelector('.demo'); if (d) d.textContent = M.isOwner() ? 'owner' : M.isStaff() ? 'shop device' : '';
+    const d = top.querySelector('.demo'); if (d) d.textContent = M.isOwner() ? 'owner' : M.isStaff() ? (M.name && !/^(Shop device|Tablet)$/.test(M.name) ? M.name : 'shop device') : '';
     let a = top.querySelector('.pc-shop');
     if (!a) { a = document.createElement('a'); a.className = 'pc-shop'; a.href = 'setup.html'; top.appendChild(a); }
     a.textContent = M.isStaff() ? 'Shop setup' : 'Staff';
@@ -157,6 +157,7 @@
       M.shop = (shop && shop.json) || cached;
       if (shop && shop.json) set('pc-shop-cache', JSON.stringify(shop.json));
       M.role = (me && me.json && me.json.role) || 'guest';
+      M.name = (me && me.json && me.json.name) || '';
       if (M.role === 'guest' && M.token()) set('pc-token', '');
       M.shared = !!M.shop;
     } else if (!st && cached) {

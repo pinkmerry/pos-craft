@@ -237,7 +237,11 @@ async function showOwner() {
   W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
   show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p><div id="upd" class="mut"></div>
     <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">Store QR posters</a></div></div>
-  <div class="card"><h2>Connect a device</h2><p class="mut">For the counter iPad, kitchen tablet or pickup TV. Each code works once, for 15 minutes.</p>
+  <div class="card" id="staffcard"><h2>Staff</h2><p class="mut">Add each person who works in the shop. They scan a code with their own phone or the shop tablet and get the store screens (orders, kitchen, counter, menu). Only you can change shop settings. Remove a person and all their devices are signed out.</p>
+    <div class="row"><label style="flex:1">Name<input id="stname" placeholder="For example Ploy" autocomplete="off" maxlength="40"></label></div>
+    <div class="actions"><button id="staddbtn">Add staff and make a join code</button></div><p class="err" id="est"></p>
+    <div id="stlist" class="mut">Loading…</div></div>
+  <div class="card"><h2>Connect a shared device</h2><p class="mut">For a counter iPad, kitchen tablet or pickup TV that the whole team uses. Each code works once, for 15 minutes.</p>
     <div id="pairbox"></div><div class="actions"><button id="mk">Make a code</button></div></div>
   <div class="card"><h2>Connected devices</h2><div id="devs" class="mut">Loading…</div></div>
   <div class="card"><h2>Shop and branch</h2><div id="shopform"></div></div>
@@ -255,7 +259,12 @@ async function showOwner() {
     const r = await call('password', 'POST', { old: $('#op').value, password: $('#np').value });
     $('#epw').textContent = r.ok ? '' : errOf(r); if (r.ok) { $('#epw').innerHTML = '<span class="ok">Password changed.</span>'; $('#op').value = $('#np').value = ''; loadDevices(); }
   };
-  drawShopForm(); drawLine(); loadDevices(); loadLineCustomers(); checkUpdate();
+  $('#staddbtn').onclick = async () => {
+    const name = $('#stname').value.trim(); if (!name) return ($('#est').textContent = 'Type the staff member\'s name first.');
+    const r = await call('staff', 'POST', { name }); if (!r.ok) return ($('#est').textContent = errOf(r));
+    $('#est').textContent = ''; $('#stname').value = ''; await loadStaff(); staffCode(r.json.staff.id);
+  };
+  drawShopForm(); drawLine(); loadStaff(); loadDevices(); loadLineCustomers(); checkUpdate();
   if (location.hash === '#line') setTimeout(() => { const el = $('#line'); if (el) el.scrollIntoView(); }, 50);
 }
 
@@ -370,6 +379,21 @@ async function loadLineCustomers() {
   if (!(SHOP && SHOP.line && SHOP.line.liffId)) { el.textContent = 'Turn on LINE login first.'; return; }
   const r = await call('line/customers'); if (!r.ok) { el.textContent = errOf(r); return; }
   el.innerHTML = r.json.length ? `<p>${r.json.length} customer(s). Their member cards, points and orders are in the store screen under Members.</p>` + r.json.slice(0, 200).map((c) => `<div class="dev"><div style="display:flex;gap:10px;align-items:center">${c.picture ? `<img src="${esc(c.picture)}" alt="" width="36" height="36" style="border-radius:50%">` : ''}<div><b>${esc(c.name || 'LINE user')}</b><br><span class="mut">first ${new Date(c.first).toLocaleDateString()} · last ${new Date(c.last).toLocaleDateString()} · ${c.visits} visit(s)</span></div></div></div>`).join('') : 'No one yet. Customers appear here after they open the shop in LINE.';
+}
+async function loadStaff() {
+  const el = $('#stlist'); if (!el) return; const r = await call('staff'); if (!r.ok) { el.textContent = errOf(r); return; }
+  el.innerHTML = r.json.length ? r.json.map((st) => `<div class="dev" data-st="${esc(st.id)}"><div><b>${esc(st.name)}</b><br><span class="mut">${st.devices ? st.devices + ' device(s) signed in' : 'Not signed in yet'} · added ${new Date(st.created).toLocaleDateString()}</span><div class="stbox"></div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="small ghost" data-stcode="${esc(st.id)}">Join code</button><button class="small danger" data-strm="${esc(st.id)}" data-n="${esc(st.name)}">Remove</button></div></div>`).join('') : 'No staff yet. Add the first person above.';
+  el.querySelectorAll('[data-stcode]').forEach((b) => { b.onclick = () => staffCode(b.dataset.stcode); });
+  el.querySelectorAll('[data-strm]').forEach((b) => { b.onclick = async () => { if (!confirm('Remove ' + b.dataset.n + '? Their phones and tablets are signed out of the store screens.')) return; await call('staff/' + b.dataset.strm, 'DELETE'); loadStaff(); loadDevices(); }; });
+}
+async function staffCode(id) {
+  const box = document.querySelector(`[data-st="${id}"] .stbox`); if (!box) return;
+  const r = await call('pair/new', 'POST', { staff: id });
+  if (!r.ok) { box.innerHTML = `<p class="err">${esc(errOf(r))}</p>`; return; }
+  const url = APP + '#pair=' + r.json.code; const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  box.innerHTML = `<div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true })}<p>${esc(r.json.name)} scans this with their phone's camera, or opens <b>${esc(APP)}setup.html</b> and types</p><div class="code">${r.json.code}</div><p class="mut">Works once, for 15 minutes.</p></div>`;
+  setTimeout(() => { loadStaff(); loadDevices(); }, 30000);
 }
 async function makeCode() {
   const r = await call('pair/new', 'POST', {});

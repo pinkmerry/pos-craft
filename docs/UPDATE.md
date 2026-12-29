@@ -55,6 +55,9 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.3.7 (Dec 29, 2026)
+- Shop setup > **Staff**: add each person who works in the shop. They join with a code made for them, the app shows their name, and removing a person signs all their devices out.
+
 ### 0.3.6 (Dec 29, 2026)
 - Store screen: the orders, kitchen and every other tab scroll with the mouse wheel or a finger anywhere on them.
 - Phones: the top bar wraps onto two rows, so the shop name and every button show in full. Customers' phones show only the shop.

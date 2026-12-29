@@ -88,6 +88,19 @@ Anyone who opens the address before you finish could do this step instead of you
 
 Lost a tablet? Under **Connected devices**, press **Remove**.
 
+### Add your staff
+
+เพิ่มพนักงาน: แต่ละคนเข้าระบบด้วยโทรศัพท์ของตัวเอง ไม่ต้องรู้รหัสผ่านเจ้าของร้าน
+
+1. In **Shop setup > Staff**, type the person's name and press **Add staff and make a join code**.
+2. They scan the QR with their own phone's camera (or the shop tablet they use) and tap the link. The store screen opens
+   with their name at the top.
+3. A new phone later? Press **Join code** next to their name. Someone leaves? Press **Remove**: all their devices are
+   signed out straight away.
+
+Staff can use the store screens (orders, kitchen, counter, menu). Only the owner can change shop settings, LINE,
+payments and staff.
+
 ## Step 4. Print the store QR poster
 
 ขั้นที่ 4 พิมพ์โปสเตอร์ QR หน้าร้าน

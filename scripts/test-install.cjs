@@ -229,6 +229,28 @@ async function serverRun(browser) {
   ok(!!dropped, 'a removed iPad drops back to customer rights');
   await owner.shot('14-devices');
 
+  // 11b. staff: the owner adds a person, their phone joins with the code made for them, and removing them signs it out
+  await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' }); await sleep(800);
+  await owner.type('#stname', 'Ploy'); await tap(owner, '#staddbtn');
+  await owner.waitForSelector('[data-st] .stbox .code', { timeout: 8000 });
+  const stUrl = await readQR(owner, '[data-st] .stbox svg');
+  ok(/#pair=[A-Z0-9]{8}$/.test(stUrl || '') && /Ploy scans this/.test(await text(owner, '#stlist')), 'owner adds staff member Ploy and gets a join QR for them');
+  const dup = await owner.evaluate(() => fetch('api/staff', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + localStorage.getItem('pc-token') }, body: JSON.stringify({ name: 'ploy' }) }).then((r) => r.status));
+  ok(dup === 409, 'the same name cannot be added twice');
+  const ploy = await device(browser, 'Ploy phone', { width: 390, height: 844, isMobile: true, hasTouch: true });
+  await ploy.goto(stUrl, { waitUntil: 'networkidle0' });
+  await until(() => ploy.evaluate(() => window.PosCraftDB && PosCraftDB.role === 'staff'));
+  ok(await ploy.evaluate(() => PosCraftDB.role === 'staff' && PosCraftDB.name === 'Ploy'), "Ploy's phone joins as staff under her name");
+  ok(await ploy.evaluate(() => fetch('api/staff', { headers: { authorization: 'Bearer ' + localStorage.getItem('pc-token') } }).then((r) => r.status)) === 403, 'staff cannot see or change the staff list');
+  await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' }); await sleep(800);
+  ok(/Ploy[\s\S]*1 device\(s\) signed in/.test(await text(owner, '#stlist')), 'the staff list shows Ploy with 1 device signed in');
+  await owner.shot('14b-staff');
+  owner.once('dialog', (d) => d.accept());
+  await tap(owner, '[data-strm]'); await sleep(1200);
+  ok(/No staff yet/.test(await text(owner, '#stlist')), 'owner removes Ploy');
+  const out = await until(() => ploy.evaluate(() => fetch('api/me', { headers: { authorization: 'Bearer ' + localStorage.getItem('pc-token') } }).then((r) => r.json()).then((j) => j.role === 'guest')), 8000);
+  ok(!!out, "removing Ploy signs her phone out of the store screens");
+
   // 12. installable, and opens without internet once it has been used
   const cdp = await phone.target().createCDPSession();
   const inst = await cdp.send('Page.getInstallabilityErrors');

@@ -19,6 +19,7 @@
      POST pair/new          owner: make a one-time code to connect a device
      POST pair              a device swaps that code for its own key
      GET  devices | DELETE devices/<id>
+     GET  staff | POST staff | DELETE staff/<id>   owner: the shop's staff; each joins with a code made for them
      POST password          owner: change password
      POST line/login        a customer signed in with LINE (LIFF): the server checks the ID token with LINE and gives
                             the phone a key that is the same on every phone this LINE account uses
@@ -28,7 +29,7 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.3.6';
+export const VERSION = '0.3.7';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -144,11 +145,11 @@ export async function handle(req, env, store, opts = {}) {
   const dev = String(req.headers.get('x-poscraft-device') || '').slice(0, 80);
   const devOwner = dev.length >= 16 ? (await sha('d:' + dev)).slice(0, 32) : null;
 
-  const newSession = async (r, name) => {
+  const newSession = async (r, name, staff) => {
     const t = rand(32);
     const key = '_sess/' + (await sha('s:' + t)).slice(0, 40);
     const now = Date.now();
-    await store.put({ path: key, coll: '_sess', id: key.slice(6), data: { role: r, name: String(name || '').slice(0, 40) || (r === 'owner' ? 'Owner' : 'Shop device'), created: now, exp: now + SESSION_DAYS * 864e5 } });
+    await store.put({ path: key, coll: '_sess', id: key.slice(6), data: { role: r, name: String(name || '').slice(0, 40) || (r === 'owner' ? 'Owner' : 'Shop device'), staff: staff || undefined, created: now, exp: now + SESSION_DAYS * 864e5 } });
     return t;
   };
 
@@ -268,20 +269,49 @@ export async function handle(req, env, store, opts = {}) {
   if (path === 'pair/new' && method === 'POST') {
     if (!isOwner) return fail(403, 'Sign in as the owner to connect a device.');
     const c = code(8); const exp = Date.now() + PAIR_MIN * 60000;
-    await store.put({ path: '_pair/' + c, coll: '_pair', id: c, data: { exp, name: String(body && body.name || '').slice(0, 40) } });
-    return json({ code: c, exp });
+    let staff = String(body && body.staff || '').replace(/[^a-z0-9]/g, ''), name = String(body && body.name || '').slice(0, 40);
+    if (staff) { const st = (await store.get('_staff/' + staff))?.data; if (!st) return fail(404, 'That staff member was removed.'); name = st.name; }
+    await store.put({ path: '_pair/' + c, coll: '_pair', id: c, data: { exp, name, staff: staff || undefined } });
+    return json({ code: c, exp, name });
   }
   if (path === 'pair' && method === 'POST') {
     const c = String(body && body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const p = c.length === 8 ? await store.get('_pair/' + c) : null;
     if (!p || p.deleted || !p.data || p.data.exp < Date.now()) return fail(400, 'That code is wrong or too old. Make a new one on the owner screen.');
     await store.del('_pair/' + c);
-    return json({ ok: true, token: await newSession('staff', (body && body.name) || p.data.name || 'Shop device'), role: 'staff' });
+    if (p.data.staff && !(await store.get('_staff/' + p.data.staff))?.data) return fail(400, 'That staff member was removed. Ask the owner for a new code.');
+    return json({ ok: true, token: await newSession('staff', p.data.name || (body && body.name) || 'Shop device', p.data.staff), role: 'staff', name: p.data.name || null });
   }
   if (path === 'devices' && method === 'GET') {
     if (!isOwner) return fail(403, 'Owner only');
     const list = await store.list('_sess');
-    return json(list.filter((r) => r.data && r.data.exp > Date.now()).map((r) => ({ id: r.id, role: r.data.role, name: r.data.name, created: r.data.created, me: r.path === sessKey })));
+    return json(list.filter((r) => r.data && r.data.exp > Date.now()).map((r) => ({ id: r.id, role: r.data.role, name: r.data.name, staff: r.data.staff || null, created: r.data.created, me: r.path === sessKey })));
+  }
+  /* staff: people who work in the shop. Each one joins their phone or a shop tablet with a one-time code made for them,
+     so the owner sees who is signed in where, and removing a person signs all their devices out. */
+  if (path === 'staff' && method === 'GET') {
+    if (!isOwner) return fail(403, 'Owner only');
+    const sess = (await store.list('_sess')).filter((r) => r.data && r.data.exp > Date.now() && r.data.staff);
+    return json((await store.list('_staff')).map((r) => r.data).filter(Boolean).sort((a, b) => a.created - b.created)
+      .map((st) => ({ ...st, devices: sess.filter((r) => r.data.staff === st.id).length })));
+  }
+  if (path === 'staff' && method === 'POST') {
+    if (!isOwner) return fail(403, 'Owner only');
+    const name = String(body && body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return fail(400, 'Type the staff member\'s name.');
+    const all = (await store.list('_staff')).map((r) => r.data).filter(Boolean);
+    if (all.length >= 50) return fail(400, 'You can add up to 50 staff.');
+    if (all.some((x) => x.name.toLowerCase() === name.toLowerCase())) return fail(409, name + ' is already on the staff list.');
+    const st = { id: [...crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, '0')).join(''), name, created: Date.now() };
+    await store.put({ path: '_staff/' + st.id, coll: '_staff', id: st.id, data: st });
+    return json({ ok: true, staff: st });
+  }
+  if (path.startsWith('staff/') && method === 'DELETE') {
+    if (!isOwner) return fail(403, 'Owner only');
+    const id = path.slice(6).replace(/[^a-z0-9]/g, '');
+    for (const r of await store.list('_sess')) if (r.data && r.data.staff === id) await store.del(r.path);
+    await store.del('_staff/' + id);
+    return json({ ok: true });
   }
   if (path.startsWith('devices/') && method === 'DELETE') {
     if (!isOwner) return fail(403, 'Owner only');
