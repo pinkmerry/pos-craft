@@ -47,6 +47,9 @@ const FAKE = (inClient, logged) => `window.liff = { _li: ${logged}, init: async 
   const t = await d.$eval('#phone', (e) => e.innerText);
   ok(/Member|Jasmine Green|member/i.test(t) && /Ploy Test/.test(t), 'second phone shows the same member card (' + t.slice(0, 120).replace(/\n/g, ' ') + ')');
   await d.screenshot({ path: '/tmp/l-web-in.png' });
+  // 2a. LINE's web sign-in runs out (no LINE token): the phone keeps the LINE member it already had
+  await d.evaluate(() => localStorage.removeItem('fake-li')); await d.reload({ waitUntil: 'networkidle0' }); await sleep(3000);
+  ok(await d.evaluate(() => PosCraftLine.loggedIn && localStorage.getItem('pc-me').startsWith('m-L')), 'when LINE\'s web sign-in runs out, the phone stays signed in as the same LINE member');
   // 2b. a guest orders on the plain website first, then signs in with LINE: the order follows the LINE account
   const e = await mk({ width: 390, height: 844, isMobile: true, hasTouch: true }, false, false);
   await e.goto(B + '/?go=me', { waitUntil: 'networkidle0' }); await sleep(3000);

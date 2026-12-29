@@ -50,7 +50,14 @@
     };
     /* the plain shop link opened inside LINE's own browser (a QR scanned in LINE, a link in a chat): sign in with LINE
        straight away, once, so the customer gets the same orders and member card as in the LINE mini app */
+    /* LINE's sign-in in a web browser runs out after a while; this phone already holds that LINE account's own key, so it
+       stays signed in as that member (the key, not LINE's token, is what the shop's server knows it by) */
     if (!liff.isLoggedIn()) {
+      let kept = null; try { kept = JSON.parse(LS.getItem('pc-line') || 'null'); } catch (e) { kept = null; }
+      if (kept && kept.liffId === cfg.liffId && kept.device && kept.me) {
+        LS.setItem('pc-device', kept.device); LS.setItem('pc-me', kept.me); M.setDevice(kept.device);
+        L.profile = { userId: kept.sub, name: kept.name || 'LINE member', pictureUrl: kept.picture || '' }; L.loggedIn = true; return;
+      }
       let tried = null; try { tried = sessionStorage.getItem('pc-autoline'); } catch (e) { tried = '1'; }
       if (!L.inClient && / Line\//i.test(navigator.userAgent) && !tried) { try { sessionStorage.setItem('pc-autoline', '1'); } catch (e) { /* private mode */ } L.login(); }
       return;
