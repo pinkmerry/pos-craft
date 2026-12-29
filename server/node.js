@@ -24,6 +24,9 @@ const db = store.kind === 'none' ? fileStore(path.join(DATA, 'poscraft.db')) : s
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 
+/* the same headers app/_headers gives on Cloudflare */
+const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN',
+  'content-security-policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'", 'permissions-policy': 'camera=(self), geolocation=(self), microphone=()' };
 function serveFile(req, res, urlPath) {
   let rel = decodeURIComponent(urlPath.split('?')[0]);
   if (rel.endsWith('/')) rel += 'index.html';
@@ -31,7 +34,7 @@ function serveFile(req, res, urlPath) {
   if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(ROOT, 'index.html');
   const ext = path.extname(file);
-  const headers = { 'content-type': TYPES[ext] || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+  const headers = { 'content-type': TYPES[ext] || 'application/octet-stream', ...SECURITY };
   if (ext === '.html' || file.endsWith('sw.js') || file.endsWith('pos-craft-db.js')) headers['cache-control'] = 'no-cache';
   res.writeHead(200, headers);
   if (req.method === 'HEAD') { res.end(); return; }
@@ -47,7 +50,7 @@ http.createServer(async (req, res) => {
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
     const request = new Request(url, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks) });
-    const out = await handle(request, process.env, db);
+    const out = await handle(request, process.env, db, { ip: process.env.TRUST_PROXY ? '' : req.socket.remoteAddress });   // TRUST_PROXY=1 behind a proxy that sets X-Forwarded-For
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(Buffer.from(await out.arrayBuffer()));
   } catch (e) {

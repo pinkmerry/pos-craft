@@ -16,13 +16,16 @@
     login: () => {}, logout: () => {},
   };
   const LS = (() => { try { return localStorage; } catch (e) { return { getItem: () => null, setItem: () => {}, removeItem: () => {} }; } })();
-  const loadSdk = () => new Promise((res, rej) => {
+  let sdkP = null;
+  const loadSdk = () => sdkP || (sdkP = new Promise((res, rej) => {
     if (window.liff) return res(window.liff);
     const s = document.createElement('script'); s.src = SDK; s.async = true;
     s.onload = () => (window.liff ? res(window.liff) : rej(new Error('LINE did not load')));
     s.onerror = () => rej(new Error('Could not load LINE. Check the internet.'));
     document.head.appendChild(s);
-  });
+  }).catch((e) => { sdkP = null; throw e; }));
+  /* pos-craft-db.js starts loading LINE's script while it asks the shop for its settings, to save a round trip */
+  L.preload = () => { loadSdk().catch(() => {}); };
   const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('LINE took too long')), ms))]);
 
   /* called by pos-craft-db.js before the app starts, with the shop's settings */
@@ -45,14 +48,21 @@
       const anon = LS.getItem('pc-anon'); if (anon) { try { const a = JSON.parse(anon); LS.setItem('pc-device', a.device); LS.setItem('pc-me', a.me); } catch (e) { /* keep new */ } }
       location.reload();
     };
-    if (!liff.isLoggedIn()) return;
+    /* the plain shop link opened inside LINE's own browser (a QR scanned in LINE, a link in a chat): sign in with LINE
+       straight away, once, so the customer gets the same orders and member card as in the LINE mini app */
+    if (!liff.isLoggedIn()) {
+      let tried = null; try { tried = sessionStorage.getItem('pc-autoline'); } catch (e) { tried = '1'; }
+      if (!L.inClient && / Line\//i.test(navigator.userAgent) && !tried) { try { sessionStorage.setItem('pc-autoline', '1'); } catch (e) { /* private mode */ } L.login(); }
+      return;
+    }
     const token = liff.getIDToken();
     const sub = (() => { try { return liff.getDecodedIDToken().sub; } catch (e) { return ''; } })();
     let saved = null; try { saved = JSON.parse(LS.getItem('pc-line') || 'null'); } catch (e) { saved = null; }
     /* swap LINE's ID token for this LINE account's own key, once per phone (again if a different LINE account signs in) */
     if (!saved || saved.sub !== sub || saved.liffId !== cfg.liffId) {
       if (!token) return;
-      const r = await M.call('line/login', { method: 'POST', body: { idToken: token } }).catch(() => null);
+      /* `me` is this phone's guest member id, so the server can move a guest's orders and member card to the LINE account */
+      const r = await M.call('line/login', { method: 'POST', body: { idToken: token, me: saved ? '' : LS.getItem('pc-me') } }).catch(() => null);
       if (!r || !r.ok || !r.json || !r.json.device) { L.error = (r && r.json && r.json.error) || 'LINE sign-in failed'; return; }
       if (!saved && !LS.getItem('pc-anon')) LS.setItem('pc-anon', JSON.stringify({ device: LS.getItem('pc-device'), me: LS.getItem('pc-me') }));
       saved = { sub, liffId: cfg.liffId, device: r.json.device, me: r.json.me, name: r.json.name, picture: r.json.picture };
@@ -60,8 +70,9 @@
     }
     LS.setItem('pc-device', saved.device); LS.setItem('pc-me', saved.me);
     M.setDevice(saved.device);
-    let p = null; try { p = await timeout(liff.getProfile(), 6000); } catch (e) { p = null; }
-    L.profile = { userId: sub, name: (p && p.displayName) || saved.name || 'LINE member', pictureUrl: (p && p.pictureUrl) || saved.picture || '' };
+    /* start the app with the name LINE gave at sign-in; the fresh profile fills in when it comes */
+    L.profile = { userId: sub, name: saved.name || 'LINE member', pictureUrl: saved.picture || '' };
     L.loggedIn = true;
+    timeout(liff.getProfile(), 6000).then((p) => { if (p) { L.profile.name = p.displayName || L.profile.name; L.profile.pictureUrl = p.pictureUrl || L.profile.pictureUrl; } }).catch(() => {});
   };
 })();

@@ -47,6 +47,23 @@ const FAKE = (inClient, logged) => `window.liff = { _li: ${logged}, init: async 
   const t = await d.$eval('#phone', (e) => e.innerText);
   ok(/Member|Jasmine Green|member/i.test(t) && /Ploy Test/.test(t), 'second phone shows the same member card (' + t.slice(0, 120).replace(/\n/g, ' ') + ')');
   await d.screenshot({ path: '/tmp/l-web-in.png' });
+  // 2b. a guest orders on the plain website first, then signs in with LINE: the order follows the LINE account
+  const e = await mk({ width: 390, height: 844, isMobile: true, hasTouch: true }, false, false);
+  await e.goto(B + '/?go=me', { waitUntil: 'networkidle0' }); await sleep(3000);
+  const gid = await e.evaluate(async () => { const id = 'g' + Date.now(), me = localStorage.getItem('pc-me'), sh = await fetch('api/shop').then((r) => r.json());
+    const sub = 65, svc = sh.serviceCharge ? Math.round(sub * sh.serviceCharge / 100) : 0, pre = sub + svc, tot = sh.vatAdded && sh.vatRate ? pre + Math.round(pre * sh.vatRate / 100) : pre;
+    const r = await fetch('api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { id, no: 'A077', status: 'paid', store: sh.stores[0].id, customer: me, items: [{ itemId: 'x', name: 'Guest Tea', qty: 1, unit: 65 }], subtotal: sub, svc, total: tot, createdAt: Date.now() } }) });
+    return r.ok ? id : null; });
+  await e.evaluate(() => { const b = [...document.querySelectorAll('#phone [data-a]')].find((x) => /log in/i.test(x.innerText)); if (b) b.click(); }); await sleep(800);
+  await e.evaluate(() => { const b = document.querySelector('[data-a="weblogin"]'); if (b) b.click(); }); await sleep(5000);
+  await c.reload({ waitUntil: 'networkidle0' }); await sleep(4000);
+  const moved = await c.evaluate((id) => { const o = __poscraft.S.orders[id]; return o ? o.customer : null; }, gid);
+  ok(!!gid && moved === (await c.evaluate(() => localStorage.getItem('pc-me'))), 'a guest order placed before LINE sign-in now shows on the LINE account\'s other phone (' + moved + ')');
+  // 2c. the plain shop link opened in LINE's own browser (not the mini app) signs in with LINE by itself
+  const f = await mk({ width: 390, height: 844, isMobile: true, hasTouch: true }, false, false);
+  await f.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.20.0');
+  await f.goto(B + '/', { waitUntil: 'networkidle0' }); await sleep(5000);
+  ok(await f.evaluate(() => PosCraftLine.loggedIn), 'the plain link opened inside LINE signs in with LINE by itself');
   // 3. owner sees the LINE customer
   const s = await mk({ width: 1100, height: 900 }, false, false);
   await s.goto(B + '/setup.html', { waitUntil: 'networkidle0' }); await s.evaluate((x) => localStorage.setItem('pc-token', x), tok);

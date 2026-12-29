@@ -5,10 +5,11 @@
      get(path)                        -> row or null
      put({ path, coll, id, data, owner }) -> new revision number
      del(path)                        -> new revision number (soft delete, so other devices hear about it)
-     changes(since, limit, colls)     -> rows changed after revision `since`, oldest first
+     changes(since, limit, colls, guest) -> rows changed after revision `since`, oldest first; with guest {owner, after},
+                                         orders only if that owner's or created after `after`
      list(coll)                       -> live rows of one collection
      countRecent(coll, owner, after)  -> how many rows that owner created since `after`
-     purge(before)                    -> drop old finished orders and expired sign-ins
+     purge(before)                    -> drop expired sign-ins, pairing codes and tries (orders are kept for sales and tax)
 
    A row is { path, coll, id, data (object), owner, deleted (bool), rev (number) }. */
 
@@ -40,15 +41,15 @@ export function sqlStore(kind, label, q, setup) {
       const r = await q(`UPDATE pc_docs SET deleted = 1, data = NULL, rev = ${NEXT_REV} WHERE path = ? RETURNING rev`, [path]);
       return r[0] ? Number(r[0].rev) : 0;
     },
-    async changes(since, limit, colls) {
-      return (await q(`SELECT * FROM pc_docs WHERE rev > ? AND coll IN (${colls.map(() => '?').join(',')}) ORDER BY rev LIMIT ?`, [since, ...colls, limit])).map(rowOut);
+    async changes(since, limit, colls, guest) {
+      const g = guest ? " AND (coll <> 'orders' OR owner = ? OR created_at > ?)" : '';
+      return (await q(`SELECT * FROM pc_docs WHERE rev > ? AND coll IN (${colls.map(() => '?').join(',')})${g} ORDER BY rev LIMIT ?`,
+        [since, ...colls, ...(guest ? [guest.owner, guest.after] : []), limit])).map(rowOut);
     },
     async list(coll) { return (await q('SELECT * FROM pc_docs WHERE coll = ? AND deleted = 0', [coll])).map(rowOut); },
     async countRecent(coll, owner, after) { return Number((await q('SELECT COUNT(*) AS n FROM pc_docs WHERE coll = ? AND owner = ? AND created_at > ?', [coll, owner, after]))[0].n); },
     async purge(before) {
-      await q(`UPDATE pc_docs SET deleted = 1, data = NULL, rev = ${NEXT_REV} WHERE coll = 'orders' AND deleted = 0 AND created_at < ?
-        AND json_extract(data, '$.status') IN ('done', 'cancelled')`, [before]);
-      await q(`UPDATE pc_docs SET deleted = 1, data = NULL WHERE coll IN ('_sess', '_pair') AND deleted = 0 AND json_extract(data, '$.exp') < ?`, [Date.now()]);
+      await q(`UPDATE pc_docs SET deleted = 1, data = NULL WHERE coll IN ('_sess', '_pair', '_rl') AND deleted = 0 AND json_extract(data, '$.exp') < ?`, [Date.now()]);
       await q(`DELETE FROM pc_docs WHERE deleted = 1 AND created_at < ? AND rev < (SELECT MAX(rev) FROM pc_docs)`, [before]);
     },
   };
@@ -99,13 +100,14 @@ export function supabaseStore(baseUrl, key) {
       const r = await call(`?path=${eq(path)}&select=rev`, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ deleted: true, data: null }) });
       return r[0] ? Number(r[0].rev) : 0;
     },
-    async changes(since, limit, colls) {
-      return (await call(`?${COLS}&rev=gt.${since}&coll=in.(${colls.join(',')})&order=rev.asc&limit=${limit}`)).map(fix);
+    async changes(since, limit, colls, guest) {
+      const g = guest ? `&or=(coll.neq.orders,owner.eq.${encodeURIComponent(guest.owner)},created_at.gt.${Math.floor(guest.after)})` : '';
+      return (await call(`?${COLS}&rev=gt.${since}&coll=in.(${colls.join(',')})${g}&order=rev.asc&limit=${limit}`)).map(fix);
     },
     async list(coll) { return (await call(`?${COLS}&coll=${eq(coll)}&deleted=is.false`)).map(fix); },
     async countRecent(coll, owner, after) { return (await call(`?select=path&coll=${eq(coll)}&owner=${eq(owner)}&created_at=gt.${after}&limit=100`)).length; },
     async purge(before) {
-      await call(`?coll=eq.orders&deleted=is.false&created_at=lt.${before}&data->>status=in.(done,cancelled)`, { method: 'PATCH', body: JSON.stringify({ deleted: true, data: null }) });
+      await call(`?coll=in.(_sess,_pair,_rl)&data->>exp=lt.${Date.now()}`, { method: 'DELETE' });
       await call(`?deleted=is.true&created_at=lt.${before}`, { method: 'DELETE' });
     },
   };

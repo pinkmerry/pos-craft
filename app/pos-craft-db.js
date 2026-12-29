@@ -147,13 +147,16 @@
       if (r && r.ok && r.json.token) { set('pc-token', r.json.token); set('pc-view', JSON.stringify(innerWidth < 1000 ? 's' : 'b')); }
       else alert((r && r.json && r.json.error) || 'Could not connect this device. Check the internet and try the code again.');
     }
-    let st = null;
-    try { st = await call('status', { timeout: 6000 }); } catch (e) { st = null; }
     const cached = (() => { try { return JSON.parse(get('pc-shop-cache') || 'null'); } catch (e) { return null; } })();
+    if (cached && cached.line && cached.line.liffId && window.PosCraftLine && window.PosCraftLine.preload) window.PosCraftLine.preload();
+    /* one round trip: the server's status, the shop's settings and who this device is */
+    let st = null;
+    try { st = await call('boot', { timeout: 6000 }); } catch (e) { st = null; }
+    if (st && !(st.ok && st.json && st.json.version)) { try { st = await call('status', { timeout: 6000 }); } catch (e) { st = null; } }
     if (st && st.isApi && st.json && st.json.version) {
       if (!st.json.dbReady || !st.json.setup) { location.replace('setup.html'); return; }
       M.backend = st.json.backend;
-      const [shop, me] = await Promise.all([call('shop').catch(() => null), call('me').catch(() => null)]);
+      const [shop, me] = 'shop' in st.json ? [{ json: st.json.shop }, { json: st.json }] : await Promise.all([call('shop').catch(() => null), call('me').catch(() => null)]);
       M.shop = (shop && shop.json) || cached;
       if (shop && shop.json) set('pc-shop-cache', JSON.stringify(shop.json));
       M.role = (me && me.json && me.json.role) || 'guest';

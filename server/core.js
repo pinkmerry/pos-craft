@@ -42,7 +42,7 @@ const PAIR_MIN = 15;
 const enc = new TextEncoder();
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' },
 });
 const fail = (status, error, extra) => json({ error, ...(extra || {}) }, status);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -69,6 +69,60 @@ function redactOrder(o) {
   r.customer = null;
   if (Array.isArray(r.items)) r.items = r.items.map((l) => { const x = { ...l }; delete x.who; delete x.note; return x; });
   return r;
+}
+
+/* A customer phone writes its own order, so the server checks that the money adds up the same way the app works it out:
+   lines, subtotal, service charge, VAT and total (one baht of rounding is fine). The shop's screens also mark a line
+   whose price does not match the menu. */
+const num = (v) => (Number.isFinite(+v) ? +v : NaN);
+function checkGuestOrder(d, shop) {
+  if (!Array.isArray(d.items) || !d.items.length || d.items.length > 60) return 'An order needs 1 to 60 items.';
+  let sub = 0;
+  for (const l of d.items) {
+    if (!l || typeof l !== 'object' || typeof l.name !== 'string' || l.name.length > 80) return 'An item has no name.';
+    const q = num(l.qty), u = num(l.unit);
+    if (!Number.isInteger(q) || q < 1 || q > 99 || !(u >= 0 && u <= 100000)) return 'An item has a wrong amount or price.';
+    sub += q * u;
+  }
+  if (typeof d.no !== 'string' || !/^[A-Z]\d{3,5}$/.test(d.no)) return 'The order number is not right.';
+  if (d.note != null && (typeof d.note !== 'string' || d.note.length > 300)) return 'The note is too long.';
+  const fee = num(d.fee || 0), disc = num(d.discount || 0), pts = num(d.ptsVal || 0), total = num(d.total), subtotal = num(d.subtotal);
+  if (!(fee >= 0 && fee <= 500 && disc >= 0 && pts >= 0 && total >= 0) || Math.abs(subtotal - sub) > 0.01) return 'The order total does not add up.';
+  if (disc + pts > sub + fee + 0.01) return 'The discount is more than the order.';
+  const svcP = +shop.serviceCharge || 0, vatP = +shop.vatRate || 0, add = !!shop.vatAdded && vatP > 0;
+  const base = Math.max(0, sub + fee - disc - pts), svc = svcP ? Math.round(base * svcP / 100) : 0, pre = base + svc;
+  const want = add ? pre + Math.round(pre * vatP / 100) : pre;
+  if (Math.abs(want - total) > 1 || Math.abs((num(d.svc) || 0) - svc) > 1) return 'The order total does not add up. Reload the page and try again.';
+  if (num(d.ptsEarn || 0) > Math.floor(total / 10) * 4 + 5) return 'Too many points for this order.';
+  return null;
+}
+/* what a customer phone may change on its own order after placing it */
+const GUEST_ORDER_KEYS = ['rating', 'etax', 'status', 'cancelWhy', 'times', 'doneBy', 'awarded', 'no', 'renumbered'];
+/* points, stamps, coupons and the wallet on a member card: a phone may spend them, and add only what its own finished
+   orders earned, plus a little each day for check-ins, ratings and the join bonus. The shop's screens can set anything. */
+async function guardMember(store, id, data, cur, devOwner, shop) {
+  const c = (cur && !cur.deleted && cur.data) || {};
+  const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const gotNew = Object.keys(data.got || {}).filter((k) => !(c.got || {})[k]).slice(0, 30);
+  let earn = 0, cupsNew = 0;
+  for (const oid of gotNew) {
+    const r = await store.get('orders/' + oid.replace(/[^A-Za-z0-9_.:-]/g, ''));
+    const o = r && !r.deleted && r.data;
+    if (o && r.owner === devOwner && o.status === 'done' && o.memberId === id) { earn += Math.max(0, +o.ptsEarn || 0) + (o.straw === false ? 5 : 0); cupsNew += (o.items || []).reduce((a, l) => a + (+l.qty || 0), 0); }
+    else delete data.got[oid];
+  }
+  const used = c._bonus && c._bonus.day === day ? +c._bonus.used || 0 : 0, slack = Math.max(0, 60 - used);
+  const p0 = +c.points || 0, l0 = +c.life || 0, p1 = Math.max(0, +data.points || 0);
+  const extra = Math.max(0, p1 - p0 - earn);
+  data.points = Math.min(p1, p0 + earn + slack);
+  data.life = Math.min(Math.max(0, +data.life || 0), l0 + earn + slack);
+  data._bonus = { day, used: used + Math.min(extra, slack) };
+  data.stamps = Math.min(Math.max(0, +data.stamps || 0), (+c.stamps || 0) + cupsNew);
+  const nc = Array.isArray(data.coupons) ? data.coupons : [], cc = Array.isArray(c.coupons) ? c.coupons : [];
+  const more = (data.joined && !c.joined ? 3 : 0) + (data.points < p0 ? 2 : 0) + Math.floor(((+c.stamps || 0) + cupsNew) / 10);
+  if (nc.length > cc.length + more) data.coupons = nc.slice(0, cc.length + more);
+  if (shop && shop.testPay === false) data.wallet = Math.min(Math.max(0, +data.wallet || 0), +c.wallet || 0);
+  return data;
 }
 
 /* The free version runs one shop with one branch. Many branches are part of POS Craft Pro. */
@@ -174,6 +228,14 @@ export async function handle(req, env, store, opts = {}) {
   const isOwner = role === 'owner';
   const dev = String(req.headers.get('x-poscraft-device') || '').slice(0, 80);
   const devOwner = dev.length >= 16 ? (await sha('d:' + dev)).slice(0, 32) : null;
+  /* tries per network address, for password, table code, pairing and LINE sign-in (the device id is the phone's own say) */
+  const ip = String(opts.ip || req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || String(req.headers.get('x-forwarded-for') || '').split(',')[0] || opts.ip || '').trim().slice(0, 64);
+  const ipKey = (await sha('ip:' + (ip || 'none'))).slice(0, 24);
+  const tries = async (kind, max, mins) => {
+    const k = '_rl/' + kind + '-' + ipKey, r = (await store.get(k))?.data, now = Date.now();
+    const n = r && now - r.at < mins * 60000 ? r.n : 0;
+    return { over: n >= max, add: () => store.put({ path: k, coll: '_rl', id: k.slice(4), data: { n: n + 1, at: n ? r.at : now, exp: now + mins * 60000 } }), clear: () => (n ? store.del(k) : null) };
+  };
 
   const newSession = async (r, name, staff) => {
     const t = rand(32);
@@ -201,19 +263,26 @@ export async function handle(req, env, store, opts = {}) {
   if (path === 'login' && method === 'POST') {
     const owner = await store.get('_auth/owner');
     if (!owner) return fail(409, 'This shop is not set up yet.');
-    const lock = (await store.get('_auth/fail'))?.data || { n: 0, until: 0 };
-    if (lock.until > Date.now()) return fail(429, 'Too many wrong passwords. Try again in a few minutes.');
+    const lock = (await store.get('_auth/fail'))?.data || { n: 0, until: 0 }, mine = await tries('login', 8, 10);
+    if (lock.until > Date.now() || mine.over) return fail(429, 'Too many wrong passwords. Try again in a few minutes.');
     const ok = sameText(await hashPw(String(body && body.password || ''), owner.data.salt), owner.data.hash);
     if (!ok) {
+      /* 8 wrong tries from one address wait 10 minutes; 60 from anywhere lock sign-in for everyone for 10 minutes */
       const n = (lock.until && lock.until < Date.now() ? 0 : lock.n) + 1;
-      await store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: n >= 8 ? 0 : n, until: n >= 8 ? Date.now() + 10 * 60000 : 0 } });
+      await Promise.all([mine.add(), store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: n >= 60 ? 0 : n, until: n >= 60 ? Date.now() + 10 * 60000 : 0 } })]);
       return fail(401, 'That password is not right.');
     }
     if (lock.n) await store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: 0, until: 0 } });
+    await mine.clear();
     return json({ ok: true, token: await newSession('owner', body && body.device), role: 'owner' });
   }
   if (path === 'logout' && method === 'POST') { if (sessKey && sess) await store.del(sessKey); return json({ ok: true }); }
   if (path === 'me') return json({ role, name: sess ? sess.name : null });
+  /* the app's first call: what /status, /shop and /me answer, in one round trip */
+  if (path === 'boot') {
+    const [owner, shopRow] = await Promise.all([store.get('_auth/owner'), store.get('shop/info')]);
+    return json({ ok: true, version: VERSION, backend: store.kind, backendName: store.label, dbReady: true, setup: !!owner, shop: shopRow ? shopRow.data : null, role, name: sess ? sess.name : null });
+  }
 
   if (path === 'shop') {
     if (method === 'GET') { const s = await store.get('shop/info'); return json(s ? s.data : null); }
@@ -230,7 +299,9 @@ export async function handle(req, env, store, opts = {}) {
     const shop = (await store.get('shop/info'))?.data;
     const liffId = shop && shop.line && shop.line.liffId;
     if (!liffId) return fail(400, 'LINE login is not turned on for this shop.');
-    const idToken = String(body && body.idToken || '');
+    const idToken = String(body && body.idToken || ''), mine = await tries('line', 30, 10);
+    if (mine.over) return fail(429, 'Too many sign-ins from this network. Try again in a few minutes.');
+    await mine.add();
     if (!idToken || idToken.length > 4096) return fail(400, 'Send the LINE ID token.');
     let v = null;
     try {
@@ -249,7 +320,20 @@ export async function handle(req, env, store, opts = {}) {
     const now = Date.now();
     const name = String(v.name || '').slice(0, 60), picture = /^https:\/\//.test(v.picture || '') ? String(v.picture).slice(0, 300) : '';
     await store.put({ path: '_line/' + cid, coll: '_line', id: cid, data: { sub: v.sub, name, picture, email: String(v.email || '').slice(0, 120), me, first: cur ? cur.first : now, last: now, visits: ((cur && cur.visits) || 0) + 1 } });
-    return json({ ok: true, device, me, name, picture });
+    /* the phone ordered as a guest first (the plain website, before LINE login): its orders and member card move to the
+       LINE account, so they show on every phone where this LINE account signs in. A phone that was signed in to another
+       LINE account keeps that account's orders apart. */
+    const lineOwner = (await sha('d:' + device)).slice(0, 32);
+    let moved = 0;
+    if (devOwner && !dev.startsWith('L') && devOwner !== lineOwner) {
+      for (const r of await store.list('orders')) {
+        if (r.owner !== devOwner || !r.data) continue;
+        await store.put({ path: r.path, coll: 'orders', id: r.id, owner: lineOwner, data: { ...r.data, customer: r.data.customer ? me : r.data.customer } }); moved++;
+      }
+      const anonMe = String(body && body.me || '').slice(0, 40), am = /^m-[A-Za-z0-9]{6,20}$/.test(anonMe) ? await store.get('members/' + anonMe) : null;
+      if (am && !am.deleted && am.data && am.owner === devOwner && !(await store.get('members/' + me))?.data) await store.put({ path: 'members/' + me, coll: 'members', id: me, owner: lineOwner, data: { ...am.data, id: me } });
+    }
+    return json({ ok: true, device, me, name, picture, moved });
   }
   if (path === 'line/richmenu' && method === 'POST') {
     // owner: put the shop's 3-button rich menu on its LINE Official Account through the Messaging API, as the default for
@@ -305,9 +389,10 @@ export async function handle(req, env, store, opts = {}) {
     if (!shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
     const t = await tableDoc(store, st, n);
     if (shop.tableCode) {
-      const lock = (await store.get('_auth/tfail-' + (devOwner || 'x')))?.data || { n: 0, at: 0 };
-      if (lock.n >= 10 && Date.now() - lock.at < 10 * 60000) return fail(429, 'Too many wrong codes. Ask your server.');
-      if (String(body && body.code || '') !== t.code) {
+      const lock = (await store.get('_auth/tfail-' + (devOwner || 'x')))?.data || { n: 0, at: 0 }, mine = await tries('tcode', 20, 10);
+      if ((lock.n >= 10 && Date.now() - lock.at < 10 * 60000) || mine.over) return fail(429, 'Too many wrong codes. Ask your server.');
+      if (!sameText(String(body && body.code || ''), t.code)) {
+        await mine.add();
         await store.put({ path: '_auth/tfail-' + (devOwner || 'x'), coll: '_auth', id: 'tfail-' + (devOwner || 'x'), data: { n: (Date.now() - lock.at < 10 * 60000 ? lock.n : 0) + 1, at: Date.now() } });
         return fail(403, body && body.code ? 'That table code is not right. Ask your server for the 4-digit code.' : 'Type the 4-digit table code your server gave you.', { needCode: true });
       }
@@ -394,9 +479,10 @@ export async function handle(req, env, store, opts = {}) {
     return json({ code: c, exp, name });
   }
   if (path === 'pair' && method === 'POST') {
-    const c = String(body && body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const c = String(body && body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), mine = await tries('pair', 10, 10);
+    if (mine.over) return fail(429, 'Too many wrong codes. Wait 10 minutes and make a new code.');
     const p = c.length === 8 ? await store.get('_pair/' + c) : null;
-    if (!p || p.deleted || !p.data || p.data.exp < Date.now()) return fail(400, 'That code is wrong or too old. Make a new one on the owner screen.');
+    if (!p || p.deleted || !p.data || p.data.exp < Date.now()) { await mine.add(); return fail(400, 'That code is wrong or too old. Make a new one on the owner screen.'); }
     await store.del('_pair/' + c);
     if (p.data.staff && !(await store.get('_staff/' + p.data.staff))?.data) return fail(400, 'That staff member was removed. Ask the owner for a new code.');
     return json({ ok: true, token: await newSession('staff', p.data.name || (body && body.name) || 'Shop device', p.data.staff), role: 'staff', name: p.data.name || null });
@@ -451,7 +537,7 @@ export async function handle(req, env, store, opts = {}) {
 
   if (path === 'changes' && method === 'GET') {
     const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
-    const rows = await store.changes(since, 500, PUBLIC);
+    const rows = await store.changes(since, 500, PUBLIC, isStaff ? null : { owner: devOwner || '-', after: Date.now() - 36 * 3600e3 });
     const out = [];
     for (const r of rows) {
       if (since === 0 && r.deleted) continue;
@@ -487,13 +573,18 @@ export async function handle(req, env, store, opts = {}) {
         if (cur && !cur.deleted) {
           if (cur.owner !== devOwner) return fail(403, 'Not your order');
           const was = cur.data && cur.data.status;
-          if (data.status !== was && data.status !== 'cancelled') return fail(403, 'Only the shop can move an order on.');
+          /* the customer may cancel before the shop starts, or say they picked up a paid order; the shop does the rest */
+          const selfPick = data.status === 'done' && (was === 'ready' || was === 'delivering') && !(cur.data && cur.data.unpaid);
+          if (data.status !== was && data.status !== 'cancelled' && !selfPick) return fail(403, 'Only the shop can move an order on.');
           if (data.status === 'cancelled' && was !== 'paid') return fail(403, 'The shop has started this order. Ask at the counter.');
-          if (cur.data && cur.data.unpaid) data.unpaid = true;
+          const keep = { ...cur.data }; for (const k of GUEST_ORDER_KEYS) if (k in data) keep[k] = data[k];
+          for (const k of Object.keys(data)) delete data[k]; Object.assign(data, keep);
         } else {
           if (data.status !== 'paid') return fail(403, 'New orders start as paid');
           /* with test mode off, only the shop can say an order is paid */
           const shopInfo = (await store.get('shop/info'))?.data;
+          if (shopInfo) { const bad = checkGuestOrder(data, shopInfo); if (bad) return fail(400, bad); }
+          delete data.tableClosed; delete data.paidAt;
           if (shopInfo && shopInfo.testPay === false && +data.total > 0) data.unpaid = true;
           /* a table order must belong to the table's open session: after Close table, an old phone has to scan again */
           if (data.table != null) {
@@ -508,11 +599,12 @@ export async function handle(req, env, store, opts = {}) {
         }
       } else if (coll === 'members') {
         if (cur && !cur.deleted && cur.owner && cur.owner !== devOwner) return fail(403, 'Not your member card');
+        await guardMember(store, id, data, cur, devOwner, (await store.get('shop/info'))?.data);
         owner = devOwner;
       } else return fail(403, 'Staff only. Connect this device on the owner screen first.');
     }
     const rev = await store.put({ path: p, coll, id, data, owner });
-    if (Math.random() < 0.02) store.purge(Date.now() - 60 * 864e5).catch(() => {});
+    if (Math.random() < 0.02) store.purge(Date.now() - 60 * 864e5).catch(() => {});   // sign-ins, codes and tries only; orders stay
     return json({ ok: true, rev });
   }
   return fail(404, 'Not found');
