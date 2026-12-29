@@ -28,6 +28,16 @@ press the pencil, remove the `#` in front of the two `schedule` lines and press 
 Your copy keeps its own `wrangler.jsonc` (your Cloudflare settings). If you changed POS Craft's own files yourself,
 the update replaces them with the new version, so keep your own changes in a fork instead (below).
 
+### No "Update POS Craft" in Actions? (copies made before Dec 29, 2026)
+
+Copies made before POS Craft 0.3.1 don't have the button yet. Add it once, then use it from then on:
+
+1. On your copy's GitHub page press **Add file > Create new file**.
+2. Name the file `.github/workflows/update-pos-craft.yml`.
+3. Open [this file](https://github.com/pinkmerry/pos-craft/blob/main/.github/workflows/update-pos-craft.yml), press
+   the **Copy raw file** button, and paste it into your new file.
+4. Press **Commit changes** twice. Then follow the steps above.
+
 ## Update a fork (plan B in the install guide)
 
 Open your fork on GitHub and press **Sync fork**, then **Update branch**. Cloudflare puts it online by itself.
@@ -44,6 +54,9 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 `pc-data`, so it stays.
 
 ## What's new
+
+### 0.3.2 (Dec 29, 2026)
+- Update guide: how to add the **Update POS Craft** button to a copy made before 0.3.1.
 
 ### 0.3.1 (Dec 29, 2026)
 - **Updates:** Shop setup tells the owner when a new POS Craft is ready, and the **Update POS Craft** button on
