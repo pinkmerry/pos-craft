@@ -39,7 +39,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (t) => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const PAY = { cash: 'Cash', promptpay: 'PromptPay', counter: 'At the counter', card: 'Card', linepay: 'LINE Pay', wallet: 'Shop Wallet' };
+const PAY = { cash: 'Cash', promptpay: 'PromptPay', counter: 'Cash or transfer', card: 'Card', linepay: 'LINE Pay', wallet: 'Shop Wallet' };
 const embed = /[?&]embed=1/.test(location.search);
 if (embed) document.body.classList.add('embed');
 
