@@ -478,7 +478,9 @@ export async function handle(req, env, store, opts = {}) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return fail(400, 'Send {data: {...}}');
     if (JSON.stringify(data).length > MAX_DOC) return fail(413, 'Too big');
     if (coll !== 'config' && data.id !== id) return fail(400, 'The id inside must match the address');
-    let owner = cur ? cur.owner : null;
+    /* a new order belongs to the phone that placed it, also when that phone is signed in as staff (an owner ordering from
+       their own phone, or a shop phone signed in with LINE), so it shows in that customer's orders on their other devices */
+    let owner = cur ? cur.owner : (coll === 'orders' && devOwner) || null;
     if (!isStaff) {
       if (!devOwner) return fail(401, 'This device has no id. Reload the page.');
       if (coll === 'orders') {

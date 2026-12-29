@@ -111,6 +111,17 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
     const meC = await text(cust, '#phone');
     ok(/Order history/.test(meC) && new RegExp(due.no + ' · [\\s\\S]*picked up').test(meC) && /Receipt/.test(meC), 'the customer\'s Me page lists ' + due.no + ' as picked up, with a Receipt button');
   }
+  // 5d. an owner ordering from their own phone (signed in as staff): the order still belongs to that phone, so the same
+  //     customer sees it on another device with the same key (a LINE account on two phones)
+  {
+    const dev = 'Ltestdevice' + Date.now() + 'abcdefghijklmnop', id = 'own' + Date.now();
+    const src = await last(cust);
+    const put = await fetch(BASE + '/api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok, 'x-poscraft-device': dev }, body: JSON.stringify({ data: { ...src, id, no: 'A090', customer: 'm-Ltestowner', createdAt: Date.now(), status: 'paid' } }) });
+    const feed = await fetch(BASE + '/api/changes?since=0', { headers: { 'x-poscraft-device': dev } }).then((r) => r.json());
+    const got = feed.docs.find((d) => d.p === 'orders/' + id);
+    ok(put.ok && got && got.d && got.d.customer === 'm-Ltestowner', 'an order placed from a phone signed in as staff shows as the customer\'s own on their other phone');
+    await fetch(BASE + '/api/doc/orders/' + id, { method: 'DELETE', headers: { authorization: 'Bearer ' + tok } });
+  }
   // 6. the sales dashboard
   await stab(owner, 'sales'); await sleep(2000);
   const paidSum = o1.total + b1.total + b2.total + due.total;
