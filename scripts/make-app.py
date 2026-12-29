@@ -679,6 +679,10 @@ rep2(">Scan member QR</button>`}", ">Scan member QR</button>${REAL ? '-->' : ''}
 # sales: VAT line no longer assumes today's setting for every order
 rep2("VAT ${VATP}%${VATADD ? ' added' : ' included'} ${baht(T.vat)}", "VAT ${baht(T.vat)}")
 rep2("el.dataset.a === 'cancelpay' || el.dataset.a === 'me-cancel';", "el.dataset.a === 'cancelpay' || el.dataset.a === 'me-cancel' || el.dataset.a === 'ppcancel';")
+# menu items added or edited as a cafe stay out of the restaurant menu, and the other way round
+rep2("  for (const m of Object.values(over)) if (m && m.id && !BASE_MENU.some((b) => b.id === m.id)) merged.push(m);", "  const kindOf = (m) => m.kind || (m.dish || m.glass || R_CATS.some((c) => c.id === m.cat) ? 'restaurant' : 'cafe');\n  for (const m of Object.values(over)) if (m && m.id && /^x-/.test(m.id) && kindOf(m) === (TABLES ? 'restaurant' : 'cafe') && !BASE_MENU.some((b) => b.id === m.id)) merged.push(m);")
+rep2("    if (TABLES) { m.glass = m.cat === 'drink';", "    m.kind = TABLES ? 'restaurant' : 'cafe';\n    if (TABLES) { m.glass = m.cat === 'drink';")
+rep2("  if (m.dish) return plateSVG(m);", "  if (m.dish) return plateSVG(m);\n  if (TABLES && !m.glass && m.cat !== 'drink') return plateSVG({ ...m, c: m.c && m.c !== '#e8d5b0' ? m.c : '#d98b3a', t: m.t && m.t !== '#fffaf0' ? m.t : '#f6e3c8' });")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')

@@ -1233,7 +1233,8 @@ const opt = (m, k) => !m || !m.opt || m.opt[k] !== false;
 function rebuildMenu() {
   const over = S.menu || {};
   const merged = BASE_MENU.map((m) => (over[m.id] ? { ...m, ...over[m.id] } : m));
-  for (const m of Object.values(over)) if (m && m.id && !BASE_MENU.some((b) => b.id === m.id)) merged.push(m);
+  const kindOf = (m) => m.kind || (m.dish || m.glass || R_CATS.some((c) => c.id === m.cat) ? 'restaurant' : 'cafe');
+  for (const m of Object.values(over)) if (m && m.id && /^x-/.test(m.id) && kindOf(m) === (TABLES ? 'restaurant' : 'cafe') && !BASE_MENU.some((b) => b.id === m.id)) merged.push(m);
   ALLM = merged;
   MENU.length = 0; merged.filter((m) => !m.hidden).forEach((m) => MENU.push(m));
 }
@@ -1660,6 +1661,7 @@ function simulate() {
 function cupSVG(m) {
   if (m.img && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m.img)) return `<svg viewBox="0 0 80 80" aria-hidden="true"><image href="${m.img}" x="0" y="0" width="80" height="80" preserveAspectRatio="xMidYMid slice"/></svg>`;
   if (m.dish) return plateSVG(m);
+  if (TABLES && !m.glass && m.cat !== 'drink') return plateSVG({ ...m, c: m.c && m.c !== '#e8d5b0' ? m.c : '#d98b3a', t: m.t && m.t !== '#fffaf0' ? m.t : '#f6e3c8' });
   if (m.glass) return glassSVG(m);
   if (m.snack) {
     return `<svg viewBox="0 0 80 80" aria-hidden="true"><ellipse cx="40" cy="58" rx="28" ry="9" fill="#e6dcc8"/><path d="M14 46 Q40 30 66 46 L60 58 Q40 64 20 58Z" fill="${m.c}"/><ellipse cx="40" cy="46" rx="26" ry="8" fill="${m.id === 'egg-tart' ? '#f9dd7c' : '#cfe0a6'}"/>${m.id === 'egg-tart' ? '<ellipse cx="36" cy="45" rx="8" ry="3" fill="#c98a2b" opacity=".6"/>' : ''}</svg>`;
@@ -3251,6 +3253,7 @@ const STORE_ACTIONS = {
     const snack = TABLES || e.cat === 'snack';
     const m = { ...e, name, th: String(e.th || '').trim() || name, ds: String(e.ds || '').trim(), p, snack, kcal: Math.max(0, Math.round(+e.kcal || 0)), caf: snack ? 0 : Math.max(0, Math.round(+e.caf || 0)), sugar: +e.sugar || 0, tag: String(e.tag || '').trim() };
     if (!m.milk) m.oat = false;
+    m.kind = TABLES ? 'restaurant' : 'cafe';
     if (TABLES) { m.glass = m.cat === 'drink'; m.dish = !m.glass; if (!e.img && (!e.c || e.c === '#e8d5b0')) { m.c = m.glass ? '#e5823a' : '#d98b3a'; m.t = m.glass ? '#f7d9bf' : '#f6e3c8'; } }
     putMenuItem(m); ST.edit = null;
     render(true);
