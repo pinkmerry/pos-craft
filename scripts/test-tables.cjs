@@ -43,11 +43,14 @@ async function order(p, item) {
   await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' }); await sleep(800);
   ok(await owner.evaluate(() => document.querySelector('[name=skind][value=restaurant]').checked && document.querySelector('#stables').value === '6'), 'Shop setup shows Restaurant with 6 tables');
   await owner.goto(BASE + '/qr.html', { waitUntil: 'networkidle0' }); await sleep(800);
-  const posters = await owner.$$('#many .poster');
-  ok(posters.length === 6, 'QR posters: "All 6 tables" makes 6 table posters (' + posters.length + ')');
-  const q3 = await readQR(owner, (await owner.$$('#many .tq'))[2]);
+  const posters = await owner.$$('#many .tcard:not(.take)');
+  ok(posters.length === 6, 'QR posters: the page shows a card for each of the 6 tables (' + posters.length + ')');
+  ok(await owner.evaluate(() => !!document.querySelector('#back') && !!document.querySelector('.tcard.take') && /Print all 6 tables/.test(document.querySelector('#print').textContent)), 'QR posters: Back button, a takeaway card and Print all 6 tables');
+  const pa = await owner.evaluate(() => { window.print = () => {}; document.querySelector('[data-print="3"]').click(); return new Promise((r) => setTimeout(() => r([document.querySelectorAll('#printarea .poster').length, document.querySelector('#printarea').innerText]), 200)); });
+  ok(pa[0] === 1 && /Table 3/.test(pa[1]), 'QR posters: Print on table 3 prints just that poster');
+  const q3 = await readQR(owner, (await owner.$$('#many .tcard:not(.take) .tq'))[2]);
   ok(q3 === BASE + '/#s=' + st + '&t=3', 'the table 3 poster QR scans as ' + q3);
-  ok(/Table 3/.test(await text(owner, '#many')) && /table code/i.test(await text(owner, '#many')), 'the poster says Table 3 and asks guests for the table code');
+  ok(/Table 3/.test(await text(owner, '#many')) && /table code/i.test(await text(owner, '#note')) && /table code/i.test(pa[1]), 'the table 3 card and its printed poster say Table 3 and ask guests for the table code');
   // 3. staff see each table's code
   const tabs = (await api('tables?store=' + st, 'GET', null, tok)).json;
   ok(Array.isArray(tabs) && tabs.length === 6 && /^\d{4}$/.test(tabs[2].code), 'staff get the 6 tables with a 4-digit code each');

@@ -565,9 +565,9 @@ function drawShopForm() {
     <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}><span><b>Test mode</b><br><span class="mut">Show pretend payment screens so you can try ordering first.</span></span></label>
     <h3>${icon('pay')} Service charge and VAT</h3>
     <label class="ck"><input type="checkbox" id="ssvcon" ${W.svcOn ? 'checked' : ''}><span><b>Add a service charge</b><br><span class="mut">Added on top of the food and drinks, on every order and bill.</span></span></label>
-    <div id="svcbox" style="${W.svcOn ? '' : 'display:none'}"><label>Service charge (%)<input id="ssvc" type="number" min="0" max="30" step="0.5" inputmode="decimal" value="${esc(W.svc || 10)}" style="max-width:140px"></label></div>
+    <div id="svcbox" style="${W.svcOn ? '' : 'display:none'}"><label>Service charge (%)<input id="ssvc" type="number" min="0" max="30" step="0.5" inputmode="decimal" value="${esc(W.svcOn ? W.svc : 10)}" style="max-width:140px"></label></div>
     <label>VAT<select id="svatmode"><option value="incl" ${W.vatMode === 'incl' ? 'selected' : ''}>My prices already include VAT</option><option value="add" ${W.vatMode === 'add' ? 'selected' : ''}>Add VAT on top of my prices</option><option value="none" ${W.vatMode === 'none' ? 'selected' : ''}>No VAT (the shop is not VAT registered)</option></select></label>
-    <div id="vatbox" class="row" style="${W.vatMode === 'none' ? 'display:none' : ''}"><label>VAT rate (%)<input id="svat" type="number" min="0" max="30" step="0.5" inputmode="decimal" value="${esc(W.vatRate || 7)}"></label><label>Tax ID for receipts (optional)<input id="staxid" value="${esc(W.taxId)}" inputmode="numeric" placeholder="0105556012345" maxlength="20"></label></div>
+    <div id="vatbox" class="row" style="${W.vatMode === 'none' ? 'display:none' : ''}"><label>VAT rate (%)<input id="svat" type="number" min="0" max="30" step="0.5" inputmode="decimal" value="${esc(W.vatMode === 'none' ? 7 : W.vatRate)}"></label><label>Tax ID for receipts (optional)<input id="staxid" value="${esc(W.taxId)}" inputmode="numeric" placeholder="0105556012345" maxlength="20"></label></div>
     <p class="mut" id="chex"></p>
     <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
     <div class="actions"><button id="saveshop">Save changes</button></div><p class="err" id="eshop"></p>`;
@@ -582,6 +582,8 @@ function drawShopForm() {
   bindKind();
   $('#saveshop').onclick = async () => {
     readBranches(); readPay(); readKind();
+    if (W.svcOn && !(W.svc > 0)) W.svcOn = false;
+    if (W.vatMode !== 'none' && !(W.vatRate > 0)) W.vatMode = 'none';
     if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#eshop').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
     const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay, serviceCharge: W.svcOn ? W.svc : 0, vatRate: W.vatMode === 'none' ? 0 : W.vatRate, vatAdded: W.vatMode === 'add', taxId: W.taxId, kind: W.kind, tables: W.tables, tableCode: W.tableCode, tableNames: W.tableNames || [] });
     if (!r.ok) return ($('#eshop').textContent = errOf(r));

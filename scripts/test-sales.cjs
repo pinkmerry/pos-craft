@@ -136,6 +136,28 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
   ok(/At tables/.test(sv) && /Service charge ฿/.test(sv), 'the restaurant dashboard splits tables and takeaway and shows the service charge');
   await owner.screenshot({ path: '/tmp/sales-rest.png' });
 
+  // 8. a service charge of 0 saves as 0 and stays 0 (it used to come back as 10), and VAT 0 means no VAT
+  await owner.goto(BASE + '/setup.html#shop', { waitUntil: 'networkidle0' }); await sleep(800);
+  await owner.$eval('#ssvc', (e) => { e.value = ''; }); await owner.type('#ssvc', '0'); await sleep(200);
+  await owner.evaluate(() => document.querySelector('#saveshop').click()); await sleep(1200);
+  let s0 = (await api('shop')).json;
+  const box0 = await owner.evaluate(() => [document.querySelector('#ssvcon').checked, document.querySelector('#svcbox').style.display]);
+  ok(s0.serviceCharge === 0 && box0[0] === false, 'service charge 0 saves as 0 and the switch shows off (' + s0.serviceCharge + ', ' + box0.join(' ') + ')');
+  await owner.evaluate(() => document.querySelector('#saveshop').click()); await sleep(1200);
+  await owner.reload({ waitUntil: 'networkidle0' }); await sleep(800);
+  await owner.evaluate(() => document.querySelector('#saveshop').click()); await sleep(1200);
+  s0 = (await api('shop')).json;
+  ok(s0.serviceCharge === 0 && s0.vatRate === 7 && s0.taxId === '0105556012345', 'saving again and after a reload keeps service charge 0, VAT 7% and the Tax ID (' + s0.serviceCharge + ')');
+  await owner.$eval('#svat', (e) => { e.value = ''; }); await owner.type('#svat', '0');
+  await owner.evaluate(() => document.querySelector('#saveshop').click()); await sleep(1200);
+  s0 = (await api('shop')).json;
+  ok(s0.vatRate === 0 && await owner.evaluate(() => document.querySelector('#svatmode').value === 'none'), 'VAT 0% saves as no VAT');
+  await owner.goto(BASE + '/qr.html', { waitUntil: 'networkidle0' }); await sleep(800);
+  const qrp = await owner.evaluate(() => [!!document.querySelector('#back'), document.querySelectorAll('#many .tcard:not(.take)').length, document.documentElement.scrollHeight]);
+  ok(qrp[0] && qrp[1] === 4, 'the QR page has a Back button and one card per table (' + qrp.join(', ') + ')');
+  await owner.evaluate(() => document.querySelector('#back').click()); await sleep(1200);
+  ok(/\/setup/.test(owner.url()), 'Back on the QR page returns to Shop setup (' + owner.url() + ')');
+
   ok(!errors.length, 'no script errors ' + errors.join(' | '));
   console.log(`${n - fails}/${n} sales checks passed`);
   await browser.close(); process.exit(fails ? 1 : 0);

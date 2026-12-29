@@ -26,7 +26,7 @@
   .acts button { flex: 1; font: inherit; font-weight: 600; font-size: 15px; padding: 12px; border-radius: 12px; border: 1.5px solid #bcd3c5; background: #fff; color: #2f6b4f; cursor: pointer; }
   .acts button.pri { background: #2f6b4f; color: #fff; border-color: #2f6b4f; }
   .err { background: #fff; border-radius: 16px; padding: 24px; text-align: center; }
-  body.embed { background: #fff; } body.embed .wrap { padding: 6px 0; } body.embed .rc { box-shadow: none; padding: 6px 4px; } body.embed .acts { display: none; }
+  body.embed { background: #fff; } body.embed .wrap { padding: 6px 0; } body.embed .rc { box-shadow: none; padding: 6px 4px; } body.embed .acts, body.embed .back { display: none; } .back { color: #2f6b4f; font-weight: 600; text-decoration: none; font-size: 14px; }
   @media print { body { background: #fff; } .acts, .noprint { display: none !important; } .wrap { padding: 0; max-width: 80mm; } .rc { box-shadow: none; border-radius: 0; padding: 0; font-size: 12px; } .qr { width: 90px; } .qr svg { width: 90px; height: 90px; } }
 </style>
 </head>
@@ -95,7 +95,8 @@ function draw({ shop, orders }, isBill) {
     <div class="c"><div class="mut">Thank you · ขอบคุณค่ะ</div>${qr ? `<div class="qr">${qr}</div><div class="mut noprint">Scan to keep this ${unpaid ? 'bill' : 'receipt'} on your phone</div>` : ''}</div>
   </div>
   <div class="acts"><button class="pri" id="pr">Print</button><button id="sh">Share link</button></div>
-  <p class="mut c noprint" id="msg"></p>`;
+  <p class="mut c noprint" id="msg"></p>
+  <p class="c noprint"><a class="back" href="./#s=${encodeURIComponent(o0.store || '')}">‹ Back to ${esc(shop.name || 'the shop')}</a></p>`;
   $('#pr').onclick = () => window.print();
   $('#sh').onclick = async () => {
     try { if (navigator.share) { await navigator.share({ title: document.title, url: link }); return; } } catch (e) { /* closed */ }
