@@ -290,7 +290,7 @@ export async function handle(req, env, store, opts = {}) {
     const st = String(body && body.store || ''), n = Math.floor(+(body && body.table));
     if (!shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
     const t = await tableDoc(store, st, n);
-    if (shop.tableCode && !isStaff) {
+    if (shop.tableCode) {
       const lock = (await store.get('_auth/tfail-' + (devOwner || 'x')))?.data || { n: 0, at: 0 };
       if (lock.n >= 10 && Date.now() - lock.at < 10 * 60000) return fail(429, 'Too many wrong codes. Ask your server.');
       if (String(body && body.code || '') !== t.code) {
