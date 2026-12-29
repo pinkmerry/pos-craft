@@ -825,6 +825,12 @@ rep2("""    const before = snapshotStatuses();
 
 rep2("""<div class="small" style="color:#cdbf9f">${esc(m.name)}</div><div class="lv">${esc(lv.name)}</div><div class="small" style="color:#cdbf9f">${REAL ?""", """<div class="small" style="color:#cdbf9f">${esc(m.name)}</div><div class="lv">${REAL ? (STAMPS ? 'Stamp card' : 'Points') : esc(lv.name)}</div><div class="small" style="color:#cdbf9f">${REAL ?""")
 
+# Close table finishes the bill's orders: give their points too (once), in the same write
+rep2("""putOrder({ ...o, tableClosed: o.tableClosed || Date.now(), unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } });""",
+     """{ const n = { ...o, tableClosed: o.tableClosed || Date.now(), unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } }; if (awardIfDone(n) === n) putOrder(n); }""")
+# a restaurant guest sees their points on Me (the table screen has no Rewards tab)
+rep2("""  ${orderHistHTML()}${LIVEPAY ? '' : `<button class="card wallet\"""", """  ${REAL && REWARDS && m.joined ? `<button class="card wallet" data-a="go" data-v="rewards"><span style="flex:1"><span class="small">${STAMPS ? 'Stamp card' : 'Points'}</span><b class="price" style="display:block;font-size:22px">${STAMPS ? m.stamps + '/' + STAMPN : m.points}</b><span class="small">${STAMPS ? (STAMPN - m.stamps) + ' more for a free drink' : '1 point for every ' + baht(BPP) + ' · 1 point = ' + baht(PTV) + ' off'}</span></span><span class="linkbtn">Rewards ›</span></button>` : ''}${orderHistHTML()}${LIVEPAY ? '' : `<button class="card wallet\"""")
+
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
