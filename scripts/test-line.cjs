@@ -31,7 +31,11 @@ const FAKE = (inClient, logged) => `window.liff = { _li: ${logged}, init: async 
   await c.evaluate(() => document.querySelector('#phone [data-a="join"]').click()); await sleep(600);
   ok(/Signed in with LINE as Ploy Test/.test(await c.$eval('#phone', (e) => e.innerText)), 'Join Member uses the LINE name, no SMS code');
   await c.screenshot({ path: '/tmp/l-join.png' });
+  ok(await c.evaluate(() => document.querySelector('[data-a="joinverify"]').disabled && !document.getElementById('jagree').checked), 'the PDPA box starts unticked and Join waits for it');
+  await c.evaluate(() => document.getElementById('jagree').click()); await sleep(200);
+  ok(await c.evaluate(() => !document.querySelector('[data-a="joinverify"]').disabled), 'ticking the PDPA box turns Join on');
   await c.evaluate(() => document.querySelector('[data-a="joinverify"]').click()); await sleep(2500);
+  ok(/You agreed that/.test(await c.$eval('#phone', (e) => e.innerText)), 'Me shows the date the customer agreed (PDPA)');
   // 2. the same LINE account on a second phone, in a web browser, logs in with the button and gets the same member card
   const d = await mk({ width: 390, height: 844, isMobile: true, hasTouch: true }, false, false);
   await d.goto(B + '/?go=me', { waitUntil: 'networkidle0' }); await sleep(4000);

@@ -227,15 +227,17 @@ rep2("function joinSheetHTML() {\n", '''function joinSheetHTML() {
     return sheetBox('Join Member', `<p class="small">Free. Get a ฿20 welcome coupon and 50 points now.</p>
   ${LN.loggedIn ? `<p class="small">Signed in with LINE as <b>${esc(LN.profile.name)}</b>.</p>` : `<label class="small">Your name</label><input class="inp" data-f="jname" value="${esc(j.name || '')}" placeholder="Name for your orders" aria-label="Your name">`}
   <label class="small" style="display:block;margin-top:8px">Mobile number (optional)</label><input class="inp" data-f="jphone" inputmode="tel" value="${esc(j.phone)}" placeholder="08x-xxx-xxxx" aria-label="Mobile number">
-  <label class="radio on" style="border:0;margin-top:8px"><span class="r"></span><span class="small">I agree that ${esc(SHOPNAME())} keeps my ${LN.loggedIn ? 'LINE name, ' : 'name, '}phone number and orders for my member card (PDPA). I can ask the shop to delete them.</span></label>`,
-    `<button class="btn block" data-a="joinverify">Join</button>`);
+  <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="jagree" style="margin-top:3px" onchange="var b=document.querySelector('[data-a=joinverify]');if(b)b.disabled=!this.checked"><span class="small">I agree that ${esc(SHOPNAME())} keeps my ${LN.loggedIn ? 'LINE name, ' : 'name, '}phone number and orders for my member card (PDPA). I can ask the shop to delete them.</span></label>`,
+    `<button class="btn block" data-a="joinverify" disabled>Join</button>`);
   }
 ''')
 rep2("else if (f === 'jphone') {", "else if (f === 'jname') { C.join.name = val.slice(0, 40); }\n  else if (f === 'jphone') {")
-rep2("editMe((m) => { m.joined = true; m.phone = ph;", "editMe((m) => { m.joined = true; m.phone = ph; if (REAL) { if (LN.profile) { m.name = LN.profile.name; m.lineId = LN.profile.userId; m.linePic = LN.profile.pictureUrl; } else if (C.join.name && C.join.name.trim()) m.name = C.join.name.trim().slice(0, 40); }")
+rep2("editMe((m) => { m.joined = true; m.phone = ph;", "editMe((m) => { m.joined = true; m.phone = ph; if (REAL) { m.pdpaAt = Date.now(); if (LN.profile) { m.name = LN.profile.name; m.lineId = LN.profile.userId; m.linePic = LN.profile.pictureUrl; } else if (C.join.name && C.join.name.trim()) m.name = C.join.name.trim().slice(0, 40); }")
 rep2('''<div class="line"><span>LINE account</span><span class="pill p-ready">${C.ch === 'line' || C.webLogged ? 'Linked' : 'Not linked'}</span></div>''',
      '''${REAL && !LINEON ? '' : `<div class="line"><span>LINE account</span><span class="pill p-ready">${(REAL ? LN.loggedIn : C.ch === 'line' || C.webLogged) ? 'Linked' : 'Not linked'}</span></div>`}''')
 rep2(''' + ' <span class="pill p-ready">Verified</span>' : ''', ''' + (REAL ? '' : ' <span class="pill p-ready">Verified</span>') : ''')
+rep2("<div class=\"card\"><b>Privacy (PDPA)</b><div class=\"small\">You allowed order notices and member offers on ${bkDate()}. You can withdraw any time, and ask us to delete your data.</div></div>",
+     "<div class=\"card\"><b>Privacy (PDPA)</b><div class=\"small\">${REAL ? (m.joined ? 'You agreed that ' + esc(SHOPNAME()) + ' keeps your member details' + (m.pdpaAt ? ' on ' + new Date(m.pdpaAt).toLocaleDateString('en-GB') : '') + '. You can ask the shop to delete them any time.' : esc(SHOPNAME()) + ' keeps only your name and your orders, so you can see them here. Join Member to collect points. You can ask the shop to delete your data any time.') : 'You allowed order notices and member offers on ' + bkDate() + '. You can withdraw any time, and ask us to delete your data.'}</div></div>")
 rep2("${C.ch === 'web' ? '<button class=\"btn ghost block\" data-a=\"logout\">Log out</button>' : ''}",
      "${(REAL ? LINEON && LN.loggedIn && !LN.inClient : C.ch === 'web') ? '<button class=\"btn ghost block\" data-a=\"logout\">Log out</button>' : ''}")
 out = R / 'app'

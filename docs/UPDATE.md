@@ -55,6 +55,9 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.3.4 (Dec 29, 2026)
+- Join Member: the PDPA consent box starts unticked, and Join waits until the customer ticks it. The Me page shows the date they agreed.
+
 ### 0.3.3 (Dec 29, 2026)
 - Phones and iPads always check for a new version when the app opens, so an update shows straight away.
 
