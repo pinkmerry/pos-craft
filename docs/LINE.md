@@ -67,7 +67,28 @@ new LIFF apps keep working. If you ever move to a LINE MINI App channel, paste i
 
 The pickup TV's QR code now opens the shop in LINE too.
 
-## Part 3. Set the rich menu (about 5 minutes)
+## Part 3. Set the rich menu
+
+### Easiest: let POS Craft do it (about 3 minutes)
+
+This also replaces a menu that an older app or chatbot put on your LINE account. LINE Official Account Manager can't
+change or even show those, which is why your phone may still show an old menu after you set a new one there.
+
+1. In [LINE Official Account Manager](https://manager.line.biz/), open your shop's account > **Settings** >
+   **Messaging API**. If it is off, press **Enable Messaging API** and pick the **same provider** as your LIFF app.
+2. In [LINE Developers Console](https://developers.line.biz/console/), open that provider, then the channel with your
+   shop's name (type **Messaging API**).
+3. Open the **Messaging API** tab. At the bottom, under **Channel access token (long-lived)**, press **Issue**, then **Copy**.
+4. In Shop setup > LINE, paste it under **Put this menu on your LINE account** and press **Put the menu on LINE**.
+   Tick **Also remove the old menus that other apps made** if your account had a menu from another app before.
+   POS Craft uses the token once and does not keep it.
+5. On your phone, close the chat with your shop and open it again. The new menu shows at the bottom.
+
+Keep the token private, like a password. If someone else sees it, press **Reissue** in the same place.
+
+### By hand in LINE Official Account Manager (about 5 minutes)
+
+A menu that POS Craft or another app put on LINE shows in place of a menu you make here.
 
 1. In Shop setup > LINE, press **Download the picture** (2500 × 843 px, three buttons, your shop name).
    You can also design your own picture at that size.
@@ -89,8 +110,9 @@ Open your shop's chat in LINE: the menu shows under the chat. Tap **Order now**.
 - **What POS Craft keeps.** When a customer signs in, LINE tells POS Craft their LINE name, picture and a LINE user
   ID for your channel. POS Craft keeps these with their member card and orders in your own database. It does not get
   their phone number or email. The join screen asks them to agree before they become a member.
-- **Nothing secret is pasted.** A LIFF ID is public (it is in every LIFF link). POS Craft never asks for your LINE
-  channel secret or access token, and the server checks each sign-in with LINE itself.
+- **What is secret.** A LIFF ID is public (it is in every LIFF link). The channel access token in Part 3 is secret:
+  POS Craft only uses it once to put the menu on LINE and never stores it. POS Craft never asks for your channel
+  secret, and the server checks each sign-in with LINE itself.
 - **New LIFF ID, new keys.** Customers' member cards are tied to the LINE login channel. If you make a new channel
   later, members start a new card. Keep the same channel.
 - **Turning it off.** Shop setup > LINE > **Turn LINE login off**. Customers can order as guests again; member cards stay.

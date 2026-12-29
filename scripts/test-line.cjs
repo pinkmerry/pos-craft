@@ -56,6 +56,17 @@ const FAKE = (inClient, logged) => `window.liff = { _li: ${logged}, init: async 
   ok(/Ploy Test/.test(st), 'Shop setup lists the LINE customer');
   const png = await s.evaluate(() => document.querySelector('#rmdl').href.startsWith('blob:'));
   ok(png, 'rich menu picture is ready to download');
+  await s.type('#rmtoken', 'bad-token-0123456789abcdef'); await s.click('#rmset'); await sleep(2500);
+  ok(/did not accept this token/.test(await s.$eval('#erm', (e) => e.innerText)), 'a wrong channel access token gets a plain message');
+  await s.type('#rmtoken', 'good-token-0123456789abcdef'); await s.click('#rmset'); await sleep(3000);
+  ok(/The menu is on your LINE account/.test(await s.$eval('#erm', (e) => e.innerText)), 'Put the menu on LINE: done message (' + (await s.$eval('#erm', (e) => e.innerText)) + ')');
+  const lst = await (await fetch("http://127.0.0.1:9911/_state")).json();
+  const mine = lst.menus.find((m) => m.richMenuId === lst.default);
+  ok(mine && /^POS Craft/.test(mine.name) && mine.areas.length === 3 && mine.areas[1].action.uri === 'https://liff.line.me/2001234567-AbCdEfGh?go=orders', 'LINE now shows the POS Craft menu for everyone, with the 3 shop links');
+  ok(/image\/png/.test(lst.images[lst.default] || ''), 'the menu picture was sent to LINE');
+  ok(!lst.menus.some((m) => m.richMenuId === 'richmenu-pos-old') && lst.menus.some((m) => m.richMenuId === 'richmenu-old-chatbot'), 'the old POS Craft menu is removed; other apps\' menus stay unless the box is ticked');
+  ok(lst.unlinked.length >= 1, 'a menu linked to one customer by an older app is unlinked for the shop\'s LINE customers');
+  ok(await s.$eval('#rmtoken', (e) => e.value) === '', 'the token box is cleared after use');
   await s.screenshot({ path: '/tmp/l-setup.png', fullPage: true });
   const cv = await s.$('#rmcanvas'); await cv.screenshot({ path: '/tmp/l-richmenu.png' });
   console.log('errors', errs); await browser.close(); console.log(fails ? fails + ' FAILED' : 'all passed');

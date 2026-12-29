@@ -23,11 +23,12 @@
      POST line/login        a customer signed in with LINE (LIFF): the server checks the ID token with LINE and gives
                             the phone a key that is the same on every phone this LINE account uses
      GET  line/customers    owner: customers who signed in with LINE
+     POST line/richmenu     owner: put the shop's rich menu on its LINE account (Messaging API token, used once)
      GET  changes?since=N   everything that changed after revision N
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.3.4';
+export const VERSION = '0.3.5';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -218,6 +219,45 @@ export async function handle(req, env, store, opts = {}) {
     const name = String(v.name || '').slice(0, 60), picture = /^https:\/\//.test(v.picture || '') ? String(v.picture).slice(0, 300) : '';
     await store.put({ path: '_line/' + cid, coll: '_line', id: cid, data: { sub: v.sub, name, picture, email: String(v.email || '').slice(0, 120), me, first: cur ? cur.first : now, last: now, visits: ((cur && cur.visits) || 0) + 1 } });
     return json({ ok: true, device, me, name, picture });
+  }
+  if (path === 'line/richmenu' && method === 'POST') {
+    // owner: put the shop's 3-button rich menu on its LINE Official Account through the Messaging API, as the default for
+    // everyone. A menu set this way shows before one made in LINE Official Account Manager. The token is used once, not kept.
+    if (!isOwner) return fail(403, 'Owner only');
+    const shop = (await store.get('shop/info'))?.data;
+    const liffId = shop && shop.line && shop.line.liffId;
+    if (!liffId) return fail(400, 'Turn on LINE login first (paste the LIFF ID and save).');
+    const token = String(body && body.token || '').trim();
+    if (!/^[A-Za-z0-9+/=._-]{20,400}$/.test(token)) return fail(400, 'Paste the channel access token from LINE Developers (Messaging API tab).');
+    const b64 = String(body && body.image || '').replace(/^data:image\/png;base64,/, '');
+    if (!b64 || b64.length > 1400000) return fail(400, 'The menu picture is missing or too big.');
+    const img = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const API = env.LINE_API_URL || 'https://api.line.me', DATA = env.LINE_DATA_URL || 'https://api-data.line.me';
+    const auth = { authorization: 'Bearer ' + token };
+    const said = async (r) => { const t = await r.text().catch(() => ''); try { return JSON.parse(t).message || t; } catch (e) { return t; } };
+    const liff = 'https://liff.line.me/' + liffId, W = 2500, H = 843, w3 = Math.floor(W / 3);
+    const area = (i, uri) => ({ bounds: { x: i * w3, y: 0, width: i === 2 ? W - 2 * w3 : w3, height: H }, action: { type: 'uri', uri } });
+    try {
+      const list = await fetch(API + '/v2/bot/richmenu/list', { headers: auth });
+      if (list.status === 401 || list.status === 403) return fail(400, 'LINE did not accept this token. Copy the channel access token again from the Messaging API tab.');
+      if (!list.ok) return fail(502, 'LINE answered: ' + (await said(list)));
+      const removeOthers = !!(body && body.removeOthers);
+      const old = ((await list.json()).richmenus || []).filter((m) => removeOthers || /^POS Craft/.test(m.name || ''));
+      const made = await fetch(API + '/v2/bot/richmenu', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({
+        size: { width: W, height: H }, selected: true, name: 'POS Craft ' + new Date().toISOString().slice(0, 10), chatBarText: 'Order · สั่งเลย',
+        areas: [area(0, liff), area(1, liff + '?go=orders'), area(2, liff + '?go=me')] }) });
+      if (!made.ok) return fail(502, 'LINE did not make the menu: ' + (await said(made)));
+      const id = (await made.json()).richMenuId;
+      const up = await fetch(DATA + '/v2/bot/richmenu/' + id + '/content', { method: 'POST', headers: { ...auth, 'content-type': 'image/png' }, body: img });
+      if (!up.ok) return fail(502, 'LINE did not take the picture: ' + (await said(up)));
+      const def = await fetch(API + '/v2/bot/user/all/richmenu/' + id, { method: 'POST', headers: auth });
+      if (!def.ok) return fail(502, 'LINE did not switch the menu on: ' + (await said(def)));
+      for (const m of old) await fetch(API + '/v2/bot/richmenu/' + m.richMenuId, { method: 'DELETE', headers: auth }).catch(() => {});
+      // a menu linked to one person by an older app shows before the default, so unlink it for the shop's LINE customers
+      const ids = (await store.list('_line')).map((r) => r.data && r.data.sub).filter((x) => /^U[0-9a-f]{32}$/.test(x || ''));
+      for (let i = 0; i < ids.length; i += 500) await fetch(API + '/v2/bot/richmenu/bulk/unlink', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ userIds: ids.slice(i, i + 500) }) }).catch(() => {});
+      return json({ ok: true, richMenuId: id, removed: old.length, unlinked: ids.length });
+    } catch (e) { return fail(502, 'Could not reach LINE. Try again.'); }
   }
   if (path === 'line/customers' && method === 'GET') {
     if (!isOwner) return fail(403, 'Owner only');

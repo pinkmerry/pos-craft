@@ -301,7 +301,19 @@ function drawLine() {
     <canvas id="rmcanvas" width="2500" height="843" style="width:100%;border:1px solid var(--line);border-radius:10px"></canvas>
     <div class="actions"><a class="btn ghost" id="rmdl" download="rich-menu.png">Download the picture</a></div>
     ${links.map(([n, u], i) => `<div class="dev"><div><b>Button ${'ABC'[i]}: ${n}</b><br><code style="word-break:break-all;font-size:13px">${esc(u)}</code></div><button class="small ghost" type="button" data-copy="${esc(u)}">Copy</button></div>`).join('')}
-    <details><summary><b>How to set the rich menu</b></summary><ol>
+    <h2 style="margin-top:16px">Put this menu on your LINE account</h2>
+    <p class="mut">Easiest way: POS Craft puts the picture and the 3 links on your LINE Official Account for you. It also takes the place of a menu an older app or chatbot set, which LINE Official Account Manager cannot change.</p>
+    <label>Channel access token (from LINE Developers, see the steps below)<input id="rmtoken" type="password" autocomplete="off" placeholder="Paste the long token here"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rmothers" style="width:auto;margin-top:4px"><span>Also remove the old menus that other apps made on this LINE account</span></label>
+    <div class="actions"><button id="rmset">Put the menu on LINE</button></div><p class="err" id="erm"></p>
+    <details><summary><b>How to get the channel access token (about 3 minutes)</b></summary><ol>
+      <li>Open <a href="https://manager.line.biz/" target="_blank" rel="noopener">LINE Official Account Manager</a>, pick your shop's account, then <b>Settings</b> &gt; <b>Messaging API</b>. If it says it is off, press <b>Enable Messaging API</b> and pick the same provider as your LIFF app.</li>
+      <li>Open <a href="https://developers.line.biz/console/" target="_blank" rel="noopener">LINE Developers Console</a>, pick that provider, then the channel with your shop's name (type: Messaging API).</li>
+      <li>Open the <b>Messaging API</b> tab, scroll to the bottom to <b>Channel access token (long-lived)</b> and press <b>Issue</b>, then <b>Copy</b>.</li>
+      <li>Paste it above and press <b>Put the menu on LINE</b>. POS Craft uses it once and does not keep it.</li>
+      <li>On your phone, close the chat with your shop and open it again. The new menu shows at the bottom.</li>
+    </ol><p class="mut">Keep the token private, like a password. If someone else sees it, press Reissue in the same place.</p></details>
+    <details><summary><b>Or set the rich menu by hand</b></summary><p class="mut">Use this if you don't use the Messaging API. A menu that POS Craft or another app put on LINE shows in place of this one.</p><ol>
       <li>Open <a href="https://manager.line.biz/" target="_blank" rel="noopener">LINE Official Account Manager</a> and pick your shop's account.</li>
       <li>Go to <b>Home</b> &gt; <b>Rich menus</b> (เมนูริชแมสเสจ) and press <b>Create</b>.</li>
       <li>Type a title, set the display period, and for <b>Template</b> pick the <b>compact</b> one with <b>3 buttons in one row</b>.</li>
@@ -325,6 +337,15 @@ function drawLine() {
   if (on) {
     const q = qrcode(0, 'M'); q.addData(liff); q.make(); $('#lineqr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
     drawRichMenu(links);
+    $('#rmset').onclick = async () => {
+      const token = $('#rmtoken').value.trim(), e = $('#erm');
+      if (token.length < 20) return (e.textContent = 'Paste the channel access token first.');
+      const btn = $('#rmset'); btn.disabled = true; e.innerHTML = 'Talking to LINE…';
+      const image = $('#rmcanvas').toDataURL('image/png');
+      const r = await call('line/richmenu', 'POST', { token, image, removeOthers: $('#rmothers').checked });
+      btn.disabled = false; $('#rmtoken').value = '';
+      e.innerHTML = r.ok ? '<span class="ok">Done. The menu is on your LINE account' + (r.json.removed ? ' and ' + r.json.removed + ' old menu(s) were removed' : '') + '. On your phone, close the chat and open it again.</span>' : esc(errOf(r));
+    };
   }
 }
 function drawRichMenu(links) {
