@@ -376,10 +376,10 @@ export async function handle(req, env, store, opts = {}) {
     const st = String(body && body.store || ''), n = Math.floor(+(body && body.table));
     if (!shop || shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
     const t = newTable(n), k = tableKey(st, n), was = await tableDoc(store, st, n);
-    /* the bill's orders are marked closed, so the guests' phones clear the table and keep them only as history */
+    /* closing means paid: the bill's orders are marked done, paid and closed (the same as the staff screen writes), so the guests' phones clear the table and keep them only as history */
     for (const r of await store.list('orders')) {
       const o = r.data;
-      if (o && o.store === st && +o.table === n && o.tableSess === was.session && !o.tableClosed) await store.put({ path: r.path, coll: 'orders', id: r.id, data: { ...o, tableClosed: Date.now() }, owner: r.owner });
+      if (o && o.store === st && +o.table === n && o.tableSess === was.session && !o.tableClosed) { const now = Date.now(); await store.put({ path: r.path, coll: 'orders', id: r.id, owner: r.owner, data: { ...o, tableClosed: now, unpaid: false, paidAt: o.unpaid ? now : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || now } } }); }
     }
     await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
     return json({ ok: true, ...t });

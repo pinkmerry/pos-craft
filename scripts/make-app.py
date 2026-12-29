@@ -660,7 +660,7 @@ rep2("'menu' ? menuEditHTML() : '')", "'menu' ? menuEditHTML() : '') + (ST.tab =
 # an unpaid order handed over takes the payment in the same tap
 rep2("const dis = nx === 'delivering' && !o.rider;", "const dis = nx === 'delivering' && !o.rider;\n  const lab2 = nx === 'done' && o.unpaid && !o.table ? 'Paid ' + baht(o.total) + ' · picked up' : label;")
 rep2("data-a=\"adv\" data-v=\"${esc(o.id)}\" ${dis ? 'disabled' : ''}>${label}</button>", "data-a=\"adv\" data-v=\"${esc(o.id)}\" ${dis ? 'disabled' : ''}>${lab2}</button>")
-rep2("  adv: (v) => { const o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { advance(o); render(true); } },", "  adv: (v) => { let o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { if (nextOf(o) === 'done' && o.unpaid && !o.table) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); o = S.orders[v]; } advance(o); render(true); } },")
+rep2("  adv: (v) => { const o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { advance(o); render(true); } },", "  adv: (v) => { let o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { if (nextOf(o) === 'done' && o.unpaid && !o.table) o = { ...o, unpaid: false, paidAt: Date.now() }; advance(o); render(true); } },")
 # Finished today: an order that is still unpaid gets a Mark paid button
 rep2("${o.unpaid ? '<b class=\"due\">to pay</b> · ' : ''}${o.status === 'cancelled' ? 'Cancelled'", "${o.unpaid && o.status !== 'cancelled' ? `<button class=\"sbtn gold\" data-a=\"markpaid\" data-v=\"${esc(o.id)}\" style=\"padding:4px 10px;margin-right:6px\" data-stop=\"1\">Mark paid</button>` : ''}${o.status === 'cancelled' ? 'Cancelled'")
 # the customer's order view shows VAT that is included in the prices

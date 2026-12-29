@@ -3301,7 +3301,7 @@ const STORE_ACTIONS = {
   lblprint: (v) => { const o = S.orders[v]; if (o) printLabels(o); },
   ppcancel: () => { ST.ppDue = null; render(true); },
   ppok: () => { ST.ppDue = null; ST.ppOk = true; STORE_ACTIONS.spay('promptpay'); ST.ppOk = false; },
-  adv: (v) => { let o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { if (nextOf(o) === 'done' && o.unpaid && !o.table) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); o = S.orders[v]; } advance(o); render(true); } },
+  adv: (v) => { let o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { if (nextOf(o) === 'done' && o.unpaid && !o.table) o = { ...o, unpaid: false, paidAt: Date.now() }; advance(o); render(true); } },
   markpaid: (v) => { const o = S.orders[v]; if (o && o.unpaid) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); render(true); } },
   paymode: () => { if (!PosCraftDB.isOwner()) return; if (!confirm(TESTPAY ? 'Turn test mode off? Customers will pay at the counter' + (PPID ? ' or by your PromptPay QR' : '') + ', and new orders show To pay until staff tap Mark paid.' : 'Turn test mode on? Customers see pretend payment screens again.')) return; PosCraftDB.call('shop').then((g) => PosCraftDB.call('shop', { method: 'PUT', body: { ...((g && g.ok && g.json && g.json.name) ? g.json : PosCraftDB.shop), testPay: !TESTPAY } })).then((r) => { if (r.ok) { localStorage.setItem('pc-shop-cache', JSON.stringify(r.json.shop)); location.reload(); } else alert((r.json && r.json.error) || 'Could not save'); }); },
   cancel: (v) => { const o = S.orders[v]; if (o && !['done', 'cancelled'].includes(o.status)) { refundOrder(o, 'store'); render(true); } },
