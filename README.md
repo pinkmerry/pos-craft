@@ -54,6 +54,12 @@ at that branch, locked to it, ready for pickup. It uses your site's own address,
 
 ![Store QR poster](docs/qr-poster.png)
 
+## Updates
+
+Shop setup shows **Up to date**, or that a new POS Craft is ready. Then on your copy's GitHub page press **Actions >
+Update POS Craft > Run workflow**, and Cloudflare puts the new version online by itself. Your orders, menu and
+members stay as they are. Step by step and what's new: [docs/UPDATE.md](docs/UPDATE.md).
+
 ## LINE login and rich menu
 
 Paste one LIFF ID in **Shop setup > LINE** and your shop opens inside LINE with the customer signed in, so member cards

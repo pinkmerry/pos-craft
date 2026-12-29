@@ -120,9 +120,9 @@ shows on the counter iPad and in the kitchen. Press **Start making**, then **Don
 - **Pickup only.** POS Craft is for order-ahead and pickup at the counter. There is no delivery or rider screen.
 - **Free limits.** Cloudflare's free plan allows 100,000 requests a day. Each open shop screen checks for new orders
   about every 2.5 seconds (every 20 seconds when hidden). Three shop screens open for 12 hours use about 50,000 a day.
-- **Updates.** Your copy lives in your GitHub account, and Cloudflare puts every change to it online by itself.
-  A copy made with plan B (a fork) updates with one press of **Sync fork** on its GitHub page. A copy made by the
-  Deploy button is a separate repository; each POS Craft release says how to bring it up to date.
+- **Updates.** Shop setup tells you when a new POS Craft is ready. On your copy's GitHub page press **Actions** >
+  **Update POS Craft** > **Run workflow** (a fork: **Sync fork**). Cloudflare puts it online by itself, and your
+  orders, menu and members stay as they are. Step by step: [UPDATE.md](UPDATE.md).
 - **Forgot the owner password?** Someone with access to your Cloudflare account can reset it; see
   [CLOUDS.md](CLOUDS.md#reset-the-owner-password).
 - **Other clouds** (Netlify, Vercel, AWS, Alibaba Cloud, Google Cloud, your own server): [CLOUDS.md](CLOUDS.md).

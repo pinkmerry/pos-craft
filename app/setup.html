@@ -235,7 +235,7 @@ let pairTimer = null;
 async function showOwner() {
   W.branches = (SHOP && SHOP.stores || []).map((s) => ({ ...s })); W.name = SHOP && SHOP.name; W.th = SHOP && SHOP.th;
   W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
-  show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p>
+  show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p><div id="upd" class="mut"></div>
     <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">Store QR posters</a></div></div>
   <div class="card"><h2>Connect a device</h2><p class="mut">For the counter iPad, kitchen tablet or pickup TV. Each code works once, for 15 minutes.</p>
     <div id="pairbox"></div><div class="actions"><button id="mk">Make a code</button></div></div>
@@ -255,8 +255,23 @@ async function showOwner() {
     const r = await call('password', 'POST', { old: $('#op').value, password: $('#np').value });
     $('#epw').textContent = r.ok ? '' : errOf(r); if (r.ok) { $('#epw').innerHTML = '<span class="ok">Password changed.</span>'; $('#op').value = $('#np').value = ''; loadDevices(); }
   };
-  drawShopForm(); drawLine(); loadDevices(); loadLineCustomers();
+  drawShopForm(); drawLine(); loadDevices(); loadLineCustomers(); checkUpdate();
   if (location.hash === '#line') setTimeout(() => { const el = $('#line'); if (el) el.scrollIntoView(); }, 50);
+}
+
+/* ---------- updates: compare this copy with the newest POS Craft on GitHub ---------- */
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate() {
+  const el = $('#upd'); if (!el) return;
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/pinkmerry/pos-craft/main/package.json', { cache: 'no-store' });
+    const v = (await r.json()).version;
+    if (!newer(v, ST.version)) { el.innerHTML = '<span class="ok">Up to date.</span>'; return; }
+    el.innerHTML = `<div class="card" style="border-color:var(--tea);margin:10px 0 0"><b>POS Craft ${esc(v)} is ready</b> (you have ${esc(ST.version)}).
+      <ol><li>Open your copy of POS Craft on GitHub and press the <b>Actions</b> tab.</li><li>Press <b>Update POS Craft</b>, then <b>Run workflow</b> and the green <b>Run workflow</b> button.</li><li>Wait about two minutes and open this page again.</li></ol>
+      <p class="mut">Your orders, menu, members and settings stay as they are. Made your copy with a fork? Press <b>Sync fork</b> on its GitHub page instead.
+      <a href="https://github.com/pinkmerry/pos-craft/blob/main/docs/UPDATE.md" target="_blank" rel="noopener">What's new and how to update</a></p></div>`;
+  } catch (e) { el.textContent = ''; }
 }
 
 /* ---------- LINE: one LIFF ID makes the shop a LINE mini app with LINE login; a rich menu links to it ---------- */

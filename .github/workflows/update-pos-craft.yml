@@ -1,0 +1,39 @@
+# Update POS Craft: brings your shop's copy up to the newest POS Craft in one press.
+#   GitHub > your copy > Actions > "Update POS Craft" > Run workflow.
+# Cloudflare (or Netlify / Vercel) sees the change and puts the new version online in about a minute.
+# Your shop's data (orders, menu, members, settings) lives in the database, so updating never touches it.
+# Kept as they are in your copy: wrangler.jsonc (your Cloudflare settings) and this .github folder.
+# Want it to update by itself every Monday morning? Remove the # in front of the two "schedule" lines below.
+name: Update POS Craft
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: '0 1 * * 1'
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: This is POS Craft itself
+        if: github.repository == 'pinkmerry/pos-craft'
+        run: echo "This is the main POS Craft repository. Shop copies run this to update from it." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: github.repository != 'pinkmerry/pos-craft'
+      - name: Copy in the newest POS Craft
+        if: github.repository != 'pinkmerry/pos-craft'
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/pinkmerry/pos-craft.git /tmp/pos-craft-new
+          old=$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)
+          new=$(node -p "require('/tmp/pos-craft-new/package.json').version")
+          rsync -a --delete --exclude .git --exclude .github --exclude wrangler.jsonc /tmp/pos-craft-new/ ./
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Your shop already runs POS Craft $old. Nothing to update." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          git config user.name "POS Craft updater"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Update POS Craft $old -> $new"
+          git push
+          echo "Updated POS Craft $old -> $new. It goes online by itself in about a minute." >> "$GITHUB_STEP_SUMMARY"
