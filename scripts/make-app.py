@@ -761,7 +761,7 @@ rep2("""  if (m.joined) {
     if (C.coupon === 'auto') coupKey = bestCoupon(cart, sub, fee);""")
 rep2("""  if (m.joined && C.usePts) ptsVal =""", """  if (m.joined && REWARDS && C.usePts) ptsVal =""")
 rep2("""  const earn = m.joined ? Math.floor(total / 10) * levelOf(m.life).mult : 0;""", """  const earn = m.joined && REWARDS ? Math.floor(total / 10) * levelOf(m.life).mult : 0;""")
-rep2("""<div class="small">${m.joined ? esc(levelOf(m.life).name) + ' member' : 'Not a member yet'}</div></div>${m.joined ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>""", """<div class="small">${m.joined ? (REWARDS ? esc(levelOf(m.life).name) + ' member' : 'Member') : REWARDS ? 'Not a member yet' : esc(SHOPNAME())}</div></div>${m.joined || !REWARDS ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>""")
+rep2("""<div class="small">${m.joined ? esc(levelOf(m.life).name) + ' member' : 'Not a member yet'}</div></div>${m.joined ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>""", """<div class="small">${m.joined ? (REWARDS && !REAL ? esc(levelOf(m.life).name) + ' member' : 'Member') : REWARDS ? 'Not a member yet' : esc(SHOPNAME())}</div></div>${m.joined || !REWARDS ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>""")
 rep2("""  const body = { table: myTableHTML,""", """  if (!REWARDS && C.screen === 'rewards') C.screen = 'home';
   const body = { table: myTableHTML,""")
 # the shop's own slides (Shop setup > Home page slides), else the built-in ones
