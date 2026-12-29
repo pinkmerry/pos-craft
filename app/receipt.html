@@ -79,7 +79,7 @@ function draw({ shop, orders }, isBill) {
       ${shop.taxId ? `<div class="mut">Tax ID ${esc(shop.taxId)}</div>` : ''}<div style="margin-top:6px;font-weight:600">${esc(title)}</div>
       <span class="tag ${unpaid ? 'due' : ''}">${unpaid ? 'Not paid yet' : 'Paid'}</span></div>
     <hr>
-    ${ln(isBill || o0.table ? 'Table ' + esc((shop.tableNames || [])[o0.table - 1] || o0.table) : (o0.fulfil === 'pickup' ? 'Pickup' : 'Order'), orders.map((o) => esc(o.no)).join(', '))}
+    ${ln(isBill || o0.table ? 'Table ' + esc((shop.tableNames || [])[o0.table - 1] || o0.table) : (o0.channel === 'pos' ? 'Counter' : o0.fulfil === 'pickup' ? (shop.kind === 'restaurant' ? 'Takeaway' : 'Pickup') : 'Order'), orders.map((o) => esc(o.no)).join(', '))}
     ${ln('Date', esc(when(o0.createdAt)) + (orders.length > 1 ? ' – ' + esc(when(orders[orders.length - 1].createdAt).split(', ').pop()) : ''), 'sub')}
     <hr>
     ${[...items.values()].map((x) => ln(`${x.qty} × ${esc(x.name)}`, money(x.unit * x.qty))).join('')}
