@@ -198,6 +198,35 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
   await owner.evaluate(() => document.querySelector('#back').click()); await sleep(1200);
   ok(/\/setup/.test(owner.url()), 'Back on the QR page returns to Shop setup (' + owner.url() + ')');
 
+  // Rewards off, and the shop's own home page slide with a picture
+  await owner.goto(BASE + '/setup.html#shop', { waitUntil: 'networkidle0' }); await sleep(1500);
+  ok(/1200 × 600 px/.test(await text(owner, '#slideform')), 'Shop setup shows the slide picture size (1200 × 600 px)');
+  await owner.evaluate(() => { document.querySelector('#srew').checked = false; document.querySelector('#saveshop').click(); }); await sleep(1200);
+  ok((await api('shop')).json.rewards === false, 'Rewards can be turned off in Shop setup');
+  await owner.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, 1600, 900); x.fillStyle = '#fff'; x.fillRect(600, 300, 400, 300);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png')); const dt = new DataTransfer(); dt.items.add(new File([blob], 'slide.png', { type: 'image/png' }));
+    const inp = document.querySelector('.slideed[data-n="1"] [data-k=file]'); inp.files = dt.files; inp.onchange();
+  }); await sleep(1500);
+  await owner.evaluate(() => { const el = document.querySelector('.slideed[data-n="1"]'); el.querySelector('[data-k=t]').value = 'Mango month'; el.querySelector('[data-k=s]').value = 'Every dessert ฿20 off'; document.querySelector('#saveslides').click(); }); await sleep(2500);
+  const sl = (await fetch(BASE + '/api/changes?since=0', { headers: { authorization: 'Bearer ' + tok } }).then((r) => r.json())).docs.find((d) => d.p === 'config/slide1');
+  ok(sl && sl.d.on && sl.d.t === 'Mango month' && /^data:image\/jpeg;base64,/.test(sl.d.img) && sl.d.img.length < 270000, 'slide 1 is saved with its title and a smaller JPG (' + (sl ? Math.round(sl.d.img.length / 1024) + ' KB' : 'none') + ')');
+  const bad = await api('doc/config/slide2', 'PUT', { data: { id: 'slide2', on: true, t: 'x', img: "javascript:alert(1)')" } }, tok);
+  ok(bad.status === 400, 'a slide picture that is not an image is refused (' + bad.status + ')');
+  await cust.goto(BASE + '/?again=4', { waitUntil: 'networkidle0' }); await sleep(2500);
+  await cust.evaluate(() => { const b = document.querySelector('.tabbar [data-a="go"][data-v="home"]'); if (b) b.click(); }); await sleep(800);
+  const home = await cust.evaluate(() => [document.querySelector('#phone .bancar') && document.querySelector('#phone .bancar').innerText, !!document.querySelector('#phone .banslide.pic'), !!document.querySelector('.tabbar [data-v="rewards"]'), !!document.querySelector('#phone .quick [data-v="rewards"]')]);
+  ok(/Mango month/.test(home[0] || '') && home[1], 'the customer home page shows the shop\'s own slide with its picture');
+  ok(!home[2] && !home[3], 'with Rewards off, the customer app has no Rewards tab and no Coupons button');
+  await api('shop', 'PUT', { ...(await api('shop')).json, rewards: true }, tok);
+  // reward rules the owner sets: a restaurant gives 1 point per ฿200 here; a phone cannot claim more
+  await api('shop', 'PUT', { ...(await api('shop')).json, rewards: true, bahtPerPoint: 200, pointValue: 2 }, tok);
+  await cust.goto(BASE + '/?again=5&go=rewards', { waitUntil: 'networkidle0' }); await sleep(2500);
+  ok(/1 point for every ฿200/.test(await text(cust, '#phone')) && !/Points shop|Daily check-in/.test(await text(cust, '#phone')), 'a restaurant\'s Rewards page shows the shop\'s own rule (1 point for every ฿200)');
+  const greedy = await cust.evaluate(async () => { const id = 'p' + Date.now(), sh = await fetch('api/shop').then((r) => r.json()); const sub = 300, svc = Math.round(sub * (sh.serviceCharge || 0) / 100), pre = sub + svc, tot = sh.vatAdded && sh.vatRate ? pre + Math.round(pre * sh.vatRate / 100) : pre;
+    const put = (pts) => fetch('api/doc/orders/' + id + pts, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { id: id + pts, no: 'A0' + (60 + pts), status: 'paid', store: sh.stores[0].id, items: [{ itemId: 'x', name: 'Rice', qty: 1, unit: 300 }], subtotal: sub, svc, total: tot, ptsEarn: pts, createdAt: Date.now() } }) }).then((r) => r.status);
+    return [tot, await put(Math.floor(tot / 200)), await put(Math.floor(tot / 200) + 5)]; });
+  ok(greedy[1] === 200 && greedy[2] === 400, 'an order may carry the points its final total earns (' + Math.floor(greedy[0] / 200) + ' for ฿' + greedy[0] + '), not more (' + greedy.slice(1).join(', ') + ')');
   ok(!errors.length, 'no script errors ' + errors.join(' | '));
   console.log(`${n - fails}/${n} sales checks passed`);
   await browser.close(); process.exit(fails ? 1 : 0);

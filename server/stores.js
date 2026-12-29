@@ -8,6 +8,7 @@
      changes(since, limit, colls, guest) -> rows changed after revision `since`, oldest first; with guest {owner, after},
                                          orders only if that owner's or created after `after`
      list(coll)                       -> live rows of one collection
+     findOrders({ store, table, sess, from, to, owner }) -> live orders that match (the database does the filtering)
      countRecent(coll, owner, after)  -> how many rows that owner created since `after`
      purge(before)                    -> drop expired sign-ins, pairing codes and tries (orders are kept for sales and tax)
 
@@ -18,6 +19,9 @@ export const SQL_SETUP = [
      deleted INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL, created_at INTEGER NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS pc_docs_rev ON pc_docs (rev)',
   'CREATE INDEX IF NOT EXISTS pc_docs_coll ON pc_docs (coll, owner, created_at)',
+  /* orders by branch and time (the Sales tab) and by table bill (receipts, Close table), so they stay fast as years of orders pile up */
+  "CREATE INDEX IF NOT EXISTS pc_docs_osales ON pc_docs (json_extract(data, '$.store'), json_extract(data, '$.createdAt')) WHERE coll = 'orders'",
+  "CREATE INDEX IF NOT EXISTS pc_docs_obill ON pc_docs (json_extract(data, '$.tableSess')) WHERE coll = 'orders'",
 ];
 const NEXT_REV = '(SELECT COALESCE(MAX(rev), 0) + 1 FROM pc_docs)';
 const rowOut = (r) => r && ({ path: r.path, coll: r.coll, id: r.id, data: r.data == null ? null : JSON.parse(r.data), owner: r.owner, deleted: !!r.deleted, rev: Number(r.rev) });
@@ -47,6 +51,15 @@ export function sqlStore(kind, label, q, setup) {
         [since, ...colls, ...(guest ? [guest.owner, guest.after] : []), limit])).map(rowOut);
     },
     async list(coll) { return (await q('SELECT * FROM pc_docs WHERE coll = ? AND deleted = 0', [coll])).map(rowOut); },
+    async findOrders(f) {
+      const w = ["coll = 'orders'", 'deleted = 0'], a = [];
+      if (f.owner) { w.push('owner = ?'); a.push(f.owner); }
+      if (f.sess) { w.push("json_extract(data, '$.tableSess') = ?"); a.push(f.sess); }
+      if (f.store) { w.push("json_extract(data, '$.store') = ?"); a.push(f.store); }
+      if (f.from != null) { w.push("json_extract(data, '$.createdAt') >= ?"); a.push(+f.from); }
+      if (f.to != null) { w.push("json_extract(data, '$.createdAt') < ?"); a.push(+f.to); }
+      return (await q(`SELECT * FROM pc_docs WHERE ${w.join(' AND ')}`, a)).map(rowOut);
+    },
     async countRecent(coll, owner, after) { return Number((await q('SELECT COUNT(*) AS n FROM pc_docs WHERE coll = ? AND owner = ? AND created_at > ?', [coll, owner, after]))[0].n); },
     async purge(before) {
       await q(`UPDATE pc_docs SET deleted = 1, data = NULL WHERE coll IN ('_sess', '_pair', '_rl') AND deleted = 0 AND json_extract(data, '$.exp') < ?`, [Date.now()]);
@@ -105,6 +118,16 @@ export function supabaseStore(baseUrl, key) {
       return (await call(`?${COLS}&rev=gt.${since}&coll=in.(${colls.join(',')})${g}&order=rev.asc&limit=${limit}`)).map(fix);
     },
     async list(coll) { return (await call(`?${COLS}&coll=${eq(coll)}&deleted=is.false`)).map(fix); },
+    async findOrders(f) {
+      let qs = `?${COLS}&coll=eq.orders&deleted=is.false`;
+      if (f.owner) qs += '&owner=' + eq(f.owner);
+      if (f.sess) qs += '&data->>tableSess=' + eq(f.sess);
+      if (f.store) qs += '&data->>store=' + eq(f.store);
+      /* createdAt is a 13-digit time, so comparing it as text is the same as comparing the numbers */
+      if (f.from != null) qs += '&data->>createdAt=gte.' + Math.floor(+f.from);
+      if (f.to != null) qs += '&data->>createdAt=lt.' + Math.floor(+f.to);
+      return (await call(qs)).map(fix);
+    },
     async countRecent(coll, owner, after) { return (await call(`?select=path&coll=${eq(coll)}&owner=${eq(owner)}&created_at=gt.${after}&limit=100`)).length; },
     async purge(before) {
       await call(`?coll=in.(_sess,_pair,_rl)&data->>exp=lt.${Date.now()}`, { method: 'DELETE' });

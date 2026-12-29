@@ -288,6 +288,8 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .about li{margin:4px 0;font-size:14px}
 /* ---- v2 additions ---- */
 .tabbar{grid-template-columns:repeat(5,1fr)}
+html.pc-norew .tabbar{grid-template-columns:repeat(4,1fr)}
+.banslide.pic{position:relative}.banslide.pic::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.05) 70%)}.banslide.pic>*{position:relative}
 .chatbtn{position:relative;width:34px;height:34px;display:grid;place-items:center;color:#333;flex:none}
 .chatbtn svg{width:22px;height:22px}
 .chatbtn i{position:absolute;top:0;right:-2px;background:var(--red);color:#fff;font-style:normal;font-size:10px;font-weight:700;border-radius:999px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 4px}
@@ -855,6 +857,15 @@ const SHOPX = (REAL && PosCraftDB.shop) || {};
 const SVC = REAL ? Math.max(0, +SHOPX.serviceCharge || 0) : 0;
 const VATP = REAL && SHOPX.vatRate != null ? +SHOPX.vatRate : 7;
 const VATADD = REAL && !!SHOPX.vatAdded && VATP > 0;
+/* Shop setup > Rewards: off hides the Rewards tab, points, stamps and coupons for customers */
+const REWARDS = !REAL || SHOPX.rewards !== false;
+if (!REWARDS) document.documentElement.classList.add('pc-norew');
+const STAMPN = REAL ? Math.max(2, Math.min(100, Math.floor(+SHOPX.stampGoal || 10))) : 10;          // cafe: drinks for one free drink
+const BPP = REAL ? Math.max(1, +SHOPX.bahtPerPoint || 100) : 10;                                      // restaurant: baht paid for 1 point
+const PTV = REAL ? Math.max(0.1, +SHOPX.pointValue || 1) : 0.1;                                        // restaurant: baht off for 1 point used
+const STAMPS = !REAL || !TABLES, POINTS = !REAL || TABLES;
+/* points from the final amount paid (after service charge, VAT, coupons and points used) */
+const earnFor = (total, life) => !REWARDS ? 0 : REAL ? (TABLES ? Math.floor(total / BPP) : 0) : Math.floor(total / 10) * levelOf(life).mult;
 function charges(base) {
   const svc = SVC ? Math.round(base * SVC / 100) : 0, pre = base + svc;
   const vat = VATADD ? Math.round(pre * VATP / 100) : Math.round(pre * VATP / (100 + VATP) * 100) / 100;
@@ -1400,6 +1411,7 @@ reqDb.then((d) => {
     if (snap.metadata && snap.metadata.fromCache && !snap.docs.length && !got) return;
     const before = snapshotStatuses();
     const next = docsOf(snap);
+    for (const o of Object.values(next)) if (o && Array.isArray(o.items)) for (const l of o.items) if (l && !Array.isArray(l.tops)) l.tops = [];
     if (!got) { got = true; live = true; setSyncLabel(); pushMissing('orders', S.orders, next); }
     /* a cancel made here wins over an older copy that is still in progress */
     for (const id in next) {
@@ -1424,6 +1436,7 @@ reqDb.then((d) => {
     if (!menuSynced) { pushMissing('menu', S.menu, next); menuSynced = true; }
     S.menu = next; rebuildMenu(); render(true);
   }, () => {});
+  [1, 2, 3].forEach((n) => db.doc('config/slide' + n).onSnapshot((snap) => { S.slides = { ...(S.slides || {}), [n]: snap.exists ? snap.data() : null }; render(true); }, () => {}));
   db.doc('config/store').onSnapshot((snap) => {
     if (snap.exists) { S.cfg = { ...DEF_CFG, ...JSON.parse(JSON.stringify(snap.data())) }; emit('cfg:changed'); render(true); }
   }, () => {});
@@ -1655,10 +1668,10 @@ function awardIfDone(o) {
   if ((mm.got || {})[o.id]) return o;
   const x = JSON.parse(JSON.stringify(mm));
   x.got = Object.fromEntries([...Object.entries(x.got || {}).slice(-300), [o.id, 1]]);
-  const extra = o.straw === false ? 5 : 0;
+  const extra = !REAL && o.straw === false ? 5 : 0;
   x.points += o.ptsEarn + extra; x.life += o.ptsEarn + extra;
-  x.stamps += cups(o);
-  while (x.stamps >= 10) { x.stamps -= 10; x.coupons.push({ key: uid(), id: 'stamp', used: false }); }
+  x.stamps += STAMPS && REWARDS ? cups(o) : 0;
+  while (x.stamps >= STAMPN) { x.stamps -= STAMPN; x.coupons.push({ key: uid(), id: 'stamp', used: false }); }
   putMember(x);
   const n = { ...o, awarded: true }; putOrder(n); return n;
 }
@@ -1874,7 +1887,7 @@ function tabbar() {
   if (TABLES && C.table) return tableTabbar();
   const on = { home: 'home', stores: 'home', menu: 'menu', orders: 'orders', order: 'orders', rewards: 'rewards', me: 'me', wallet: 'me', group: 'menu' }[C.screen];
   const t = (id, label, ic) => `<button class="${on === id ? 'on' : ''}" data-a="go" data-v="${id}">${ICON[ic]}<span>${label}</span></button>`;
-  return `<nav class="tabbar">${t('home', 'Home', 'home')}${t('menu', 'Order', 'menu')}${t('orders', 'Orders', 'orders')}${t('rewards', 'Rewards', 'gift')}${t('me', 'Me', 'me')}</nav>`;
+  return `<nav class="tabbar">${t('home', 'Home', 'home')}${t('menu', 'Order', 'menu')}${t('orders', 'Orders', 'orders')}${REWARDS ? t('rewards', 'Rewards', 'gift') : ''}${t('me', 'Me', 'me')}</nav>`;
 }
 const back = (to, label) => `<button class="linkbtn" data-a="go" data-v="${to}">‹ ${label}</button>`;
 
@@ -1884,6 +1897,11 @@ const BANNERS = TABLES ? R_BANNERS : [
   { t: 'Drink together', s: 'Start a group order and share it in LINE', a: 'group', v: '', bg: 'linear-gradient(150deg,#1f5a43,#2f7a5c)' },
   { t: 'Top up ฿500, get ฿50', s: 'Shop Wallet pays in one tap', a: 'go', v: 'wallet', bg: 'linear-gradient(150deg,#7c4a8c,#e0475a)' },
 ];
+const SLIDE_IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+function banners() {
+  const own = REAL ? [1, 2, 3].map((n) => S.slides && S.slides[n]).filter((x) => x && x.on && x.t) : [];
+  return own.length ? own.map((x) => ({ t: String(x.t).slice(0, 40), s: String(x.s || '').slice(0, 80), a: 'go', v: 'menu', img: SLIDE_IMG.test(x.img || '') ? x.img : '', bg: 'linear-gradient(150deg,#1f5a43,#2f7a5c)' })) : BANNERS;
+}
 function homeHTML() {
   if (TABLES && C.table) { C.screen = 'menu'; return menuHTML(); }
   const m = mem(), s = curStore(), loc = myLoc();
@@ -1894,22 +1912,23 @@ function homeHTML() {
   const live1 = mine.filter(isLive).sort((a, b) => b.createdAt - a.createdAt)[0];
   const picks = (mine.length ? MENU.filter((x) => x.cat === 'new' || x.tag === 'New') .concat(MENU.filter((x) => x.rank && x.rank <= 4)) : MENU.filter((x) => x.rank).sort((a, b) => a.rank - b.rank)).slice(0, 8);
   const coupons = myCoupons().length;
-  return `<div class="bancar"><div class="bantrack" style="transform:translateX(-${C.ban * 100}%)">${BANNERS.map((b) => `<button class="banslide" style="background:${b.bg}" data-a="${b.a}" data-v="${b.v}"><span class="hi">${name ? 'Hi, ' + esc(name) : 'Welcome to ' + esc(SHOPNAME())}</span><b>${esc(b.t)}</b><span>${esc(b.s)}</span></button>`).join('')}</div><div class="dots">${BANNERS.map((_, i) => `<i class="${i === C.ban ? 'on' : ''}"></i>`).join('')}</div></div>
+  const BN = banners(); if (C.ban >= BN.length) C.ban = 0;
+  return `<div class="bancar"><div class="bantrack" style="transform:translateX(-${C.ban * 100}%)">${BN.map((b) => `<button class="banslide${b.img ? ' pic' : ''}" style="background:${b.img ? `#222 url('${b.img}') center/cover` : b.bg}" data-a="${b.a}" data-v="${b.v}"><span class="hi">${name ? 'Hi, ' + esc(name) : 'Welcome to ' + esc(SHOPNAME())}</span><b>${esc(b.t)}</b><span>${esc(b.s)}</span></button>`).join('')}</div><div class="dots">${BN.map((_, i) => `<i class="${i === C.ban ? 'on' : ''}"></i>`).join('')}</div></div>
   <div class="lift">
     ${live1 ? `<button class="card livecard" data-a="open" data-v="${esc(live1.id)}"><span class="n">${esc(live1.no)}</span><span style="flex:1"><b>${esc(statusName(live1))}</b><span class="small">${esc(store(live1.store).name)} · tap for live status</span></span><span class="linkbtn">View ›</span></button>` : ''}
     <div class="card storecard"><span style="color:var(--tea)">${ICON.pin}</span><div style="flex:1"><div class="nm">${esc(s.name)} <span class="small">${d != null && !C.scanned ? esc(fmtKm(d)) : ''}</span></div><div class="pickwhy ${autoPicked() ? 'auto' : ''}">${C.scanned ? 'Scanned at this store' : autoPicked() ? (loc ? 'Nearest open store · picked for you' : 'Suggested store · turn on location for the nearest') : 'Your pick'}${!autoPicked() && !C.scanned && s.id !== nearestOpen() ? ` · <button class="linkbtn" data-a="usenearest">Use nearest</button>` : ''}</div><div class="small">${esc(openLine(s))}</div><div style="margin-top:4px">${!open ? '<span class="busy hi">Closed now · you can pre-order</span>' : (() => { const bl = busyLevel(s); return `<span class="lvl ${bl.k}">${esc(bl.t)}</span>`; })()}</div></div><button class="linkbtn" data-a="go" data-v="stores">Change</button></div>
     ${!loc ? `<button class="card locask" data-a="sheet" data-v="loc"><b>Find the nearest store</b><span class="small">Allow location to sort stores by distance</span></button>` : ''}
     <div class="bigchoice"><button data-a="start" data-v="pickup">${ICON.bag}<b>Pickup</b><span class="small">Order ahead, skip the line</span></button>${REAL ? '' : `<button data-a="start" data-v="delivery">${ICON.scooter}<b>Delivery</b><span class="small">From ${baht(15)} within 5 km</span></button>`}</div>
-    <div class="quick"><button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button><button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button><button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button></div>
+    <div class="quick"><button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button>${LIVEPAY ? '' : `<button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button>`}${REWARDS ? `<button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button>` : ''}</div>
   </div>
   <div class="sec">
     ${m.usual ? (() => { const it = item(m.usual.itemId); return it ? `<h3>Your usual</h3><div class="card usual">${cupSVG(it)}<div style="flex:1"><b>${esc(it.name)}</b><div class="small">${esc(optText(m.usual))}</div></div><button class="btn" data-a="usual">Order</button></div>` : ''; })() : ''}
-    ${m.joined ? `<button class="member" data-a="go" data-v="rewards"><div><div class="small" style="color:#cdbf9f">${esc(m.name)}</div><div class="lv">${esc(lv.name)}</div><div class="small" style="color:#cdbf9f">${m.stamps}/10 stamps · ${nextLevel(m.life) ? (nextLevel(m.life).min - m.life) + ' pts to ' + nextLevel(m.life).name : 'top level'}</div></div><div><div class="pts">${m.points}</div><div class="small" style="color:#cdbf9f;text-align:right">points</div></div></button>`
+    ${m.joined && REWARDS ? `<button class="member" data-a="go" data-v="rewards"><div><div class="small" style="color:#cdbf9f">${esc(m.name)}</div><div class="lv">${esc(lv.name)}</div><div class="small" style="color:#cdbf9f">${REAL ? (STAMPS ? `${m.stamps}/${STAMPN} stamps · ${STAMPN - m.stamps} more for a free drink` : `1 point for every ${baht(BPP)}`) : `${m.stamps}/10 stamps · ${nextLevel(m.life) ? (nextLevel(m.life).min - m.life) + ' pts to ' + nextLevel(m.life).name : 'top level'}`}</div></div><div><div class="pts">${REAL && STAMPS ? m.stamps : m.points}</div><div class="small" style="color:#cdbf9f;text-align:right">${REAL && STAMPS ? 'stamps' : 'points'}</div></div></button>`
       : `<div class="card joincard"><div style="flex:1"><b>Join Member, free</b><div class="small">Get ฿20 off your first app order, points on every cup and a birthday drink.</div></div><button class="btn gold" data-a="join">Join</button></div>`}
     <h3>${mine.length ? 'New and seasonal' : 'Must try: this month’s top drinks'}</h3>
     <div class="hscroll">${picks.map((x, i) => `<button class="pick" data-a="item" data-v="${x.id}">${!mine.length && x.rank ? `<span class="rk">TOP ${x.rank}</span>` : ''}${cupSVG(x)}<b>${esc(x.name)}</b><span class="price">${baht(x.p)}</span></button>`).join('')}</div>
     <h3>Offers for you</h3>
-    ${myCoupons().slice(0, 2).map((c) => `<div class="banner"><div style="flex:1"><b>${esc(COUPONS[c.id].title)}</b><div class="small">In your coupons · picked for you at checkout</div></div></div>`).join('') || `<div class="banner"><div style="flex:1"><b>Join to unlock coupons</b><div class="small">Members get a ฿20 welcome coupon</div></div></div>`}
+    ${!REWARDS ? '' : myCoupons().slice(0, 2).map((c) => `<div class="banner"><div style="flex:1"><b>${esc(COUPONS[c.id].title)}</b><div class="small">In your coupons · picked for you at checkout</div></div></div>`).join('') || `<div class="banner"><div style="flex:1"><b>Join to unlock coupons</b><div class="small">Members get a ฿20 welcome coupon</div></div></div>`}
     <div style="height:24px"></div>
   </div>`;
 }
@@ -2011,7 +2030,7 @@ function calc(cart = C.cart) {
   let fee = 0, dist = null, inRange = true;
   if (C.fulfil === 'delivery') { dist = km(addr(), s); inRange = dist <= DELIVERY_RADIUS; fee = delFee(dist); }
   let coupKey = null;
-  if (m.joined) {
+  if (m.joined && REWARDS) {
     if (C.coupon === 'auto') coupKey = bestCoupon(cart, sub, fee);
     else if (C.coupon !== 'none' && myCoupons().some((c) => c.key === C.coupon)) coupKey = C.coupon;
   }
@@ -2019,10 +2038,11 @@ function calc(cart = C.cart) {
   const coupVal = cp ? couponValue(cp.id, cart, sub, fee) : 0;
   if (!coupVal) { cp = null; coupKey = null; }
   let ptsVal = 0;
-  if (m.joined && C.usePts) ptsVal = Math.max(0, Math.min(Math.floor(m.points / 100) * 10, Math.floor((sub + fee - coupVal) * 0.3 / 10) * 10));
+  if (REAL && m.joined && REWARDS && POINTS && C.usePts) ptsVal = Math.max(0, Math.min(Math.floor(m.points * PTV), Math.floor((sub + fee - coupVal) * 0.3)));
+  else if (!REAL && m.joined && REWARDS && C.usePts) ptsVal = Math.max(0, Math.min(Math.floor(m.points / 100) * 10, Math.floor((sub + fee - coupVal) * 0.3 / 10) * 10));
   const ch = charges(Math.max(0, sub + fee - coupVal - ptsVal)), total = ch.total;
-  const earn = m.joined ? Math.floor(total / 10) * levelOf(m.life).mult : 0;
-  return { sub, fee, dist, inRange, coupKey, coupId: cp ? cp.id : null, coupVal, ptsVal, ptsUse: ptsVal * 10, total, earn, svc: ch.svc, vat: ch.vat };
+  const earn = m.joined ? earnFor(total, m.life) : 0;
+  return { sub, fee, dist, inRange, coupKey, coupId: cp ? cp.id : null, coupVal, ptsVal, ptsUse: REAL ? Math.ceil(ptsVal / PTV) : ptsVal * 10, total, earn, svc: ch.svc, vat: ch.vat };
 }
 function checkoutHTML() {
   const s = curStore(), t = calc(), m = mem(), open = isOpen(s);
@@ -2064,8 +2084,8 @@ function checkoutHTML() {
       ${TABLES ? '' : `<button class="radio ${!C.straw ? 'on' : ''}" data-a="straw"><span class="r"></span><span style="flex:1"><b>No straw, please</b><div class="small">Sip lid instead · +5 green points</div></span></button>`}
       ${C.cart.some(isSnack) && !(TABLES && C.table) ? `<button class="radio ${C.cutlery ? 'on' : ''}" data-a="cutlery"><span class="r"></span><span><b>Fork and napkin</b></span></button>` : ''}
       <textarea rows="2" data-f="note" placeholder="Note for the store (optional)" aria-label="Note">${esc(C.note)}</textarea></div>
-    <div class="card"><button class="rowbtn" data-a="${m.joined ? 'sheet' : 'join'}" data-v="coupon"><span style="flex:1"><b>Coupon</b><div class="small">${esc(cpTitle)}</div></span><span class="price" style="font-size:14px;color:var(--red)">${t.coupVal ? '−' + baht(t.coupVal) : ''} ›</span></button>
-      ${m.joined ? `<button class="radio ${C.usePts ? 'on' : ''}" data-a="usepts" ${m.points < 100 ? 'disabled' : ''}><span class="r"></span><span style="flex:1"><b>Use points</b><div class="small">${m.points} points · 100 points = ฿10, up to 30% of the order</div></span><span class="price" style="font-size:14px;color:var(--red)">${t.ptsVal ? '−' + baht(t.ptsVal) : ''}</span></button>` : ''}</div>
+    ${REWARDS ? '' : '<!--'}<div class="card"><button class="rowbtn" data-a="${m.joined ? 'sheet' : 'join'}" data-v="coupon"><span style="flex:1"><b>Coupon</b><div class="small">${esc(cpTitle)}</div></span><span class="price" style="font-size:14px;color:var(--red)">${t.coupVal ? '−' + baht(t.coupVal) : ''} ›</span></button>
+      ${m.joined && POINTS ? `<button class="radio ${C.usePts ? 'on' : ''}" data-a="usepts" ${m.points < (REAL ? 1 : 100) ? 'disabled' : ''}><span class="r"></span><span style="flex:1"><b>Use points</b><div class="small">${m.points} points · ${REAL ? '1 point = ' + baht(PTV) : '100 points = ฿10'}, up to 30% of the order</div></span><span class="price" style="font-size:14px;color:var(--red)">${t.ptsVal ? '−' + baht(t.ptsVal) : ''}</span></button>` : ''}</div>${REWARDS ? '' : '-->'}
     <div class="card"><h4>Pay with</h4>
       ${LIVEPAY ? '' : pm('wallet', 'Shop Wallet', m.joined ? 'Balance ' + baht(m.wallet) + (m.wallet < t.total ? ' · not enough, top up first' : '') : 'Join to use the wallet', '#1f5a43', 'PAY', !m.joined || m.wallet < t.total)}
       ${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', C.table ? 'Scan with any Thai bank app, then show the slip to your server' : 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', C.table ? 'Pay when you finish' : 'Pay at the counter', C.table ? 'Cash or bank transfer, to your server or at the counter' : 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}
@@ -2129,7 +2149,7 @@ function orderHTML() {
   const queue = inQueue(o) && !sched ? `<div class="card"><div class="qbar"><i style="width:${Math.max(8, 100 - oa * 18)}%"></i></div><div class="bigstat" style="margin-top:8px"><div><b>${oa}</b><span class="small">orders ahead${TABLES ? '' : ' · ' + ahead + ' cups'}</span></div><div><b>${eta}</b><span class="small">estimated ${d ? 'pickup by rider' : 'ready'}</span></div></div></div>` : (inQueue(o) && sched ? `<div class="card"><div class="bigstat"><div><b>${esc(dayLabel(o.slot))}</b><span class="small">pre-order</span></div><div><b>${hm(o.slot)}</b><span class="small">your pickup time</span></div></div><div class="small" style="text-align:center;margin-top:6px">We start making it about 10 minutes before.</div></div>` : '');
   const confirm = !d && !o.locker && o.status === 'ready' ? `<div class="card gotit"><div style="flex:1"><b>Got your drinks?</b><div class="small">Tap after you collect them at the counter. The store also marks it when they hand it over.</div></div><button class="btn gold" data-a="custpicked" data-v="${esc(o.id)}">I've picked it up</button></div>`
     : d && o.status === 'delivering' ? `<div class="card gotit"><div style="flex:1"><b>Has the rider arrived?</b><div class="small">Tap when you have your order.</div></div><button class="btn gold" data-a="custpicked" data-v="${esc(o.id)}">I got my order</button></div>` : '';
-  const after = o.status === 'done' ? `<div class="card"><div class="line"><span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span></div>${o.rating ? `<div class="line"><span>Your rating</span><span class="stars">${'★'.repeat(o.rating.stars)}</span></div>` : `<button class="btn block" data-a="sheet" data-v="rate">Rate this order</button>`}</div>` : '';
+  const after = o.status === 'done' ? `<div class="card">${REWARDS ? `<div class="line"><span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span></div>` : ''}${o.rating ? `<div class="line"><span>Your rating</span><span class="stars">${'★'.repeat(o.rating.stars)}</span></div>` : `<button class="btn block" data-a="sheet" data-v="rate">Rate this order</button>`}</div>` : '';
   return `<div class="menuhead">${back('orders', 'Orders')}<div class="st"><b>${esc(s.name)}</b><span class="small">${o.table ? TL(o.table) : d ? 'Delivery' : o.locker ? 'Locker pickup' : 'Pickup'} · ${o.channel === 'line' ? 'ordered in LINE' : o.channel === 'web' ? 'ordered on the web' : 'at the counter'}</span></div></div>
   <div class="ordhead ${cls}"><div class="lbl">${o.table ? TL(o.table) + ' · order number' : d ? 'Order number' : 'Pickup number'}</div><div class="num">${esc(o.no)}</div><div class="msg">${esc(msg)}</div></div>
   <div class="sec">
@@ -2154,7 +2174,19 @@ function ordersHTML() {
 }
 
 /* ---------- customer: rewards, me, wallet, group ---------- */
+/* a real shop's Rewards page: the stamp card (cafe) or the points (restaurant), with the shop's own numbers */
+function realRewardsHTML() {
+  const m = mem(), cps = myCoupons();
+  const rule = STAMPS ? `Get a stamp for every drink. ${STAMPN} stamps give you 1 free drink.` : `Get 1 point for every ${baht(BPP)} you pay. Use them on your next bill: 1 point = ${baht(PTV)} off.`;
+  if (!m.joined) return `<div class="menuhead"><div class="st"><b>Rewards</b></div></div><div class="sec" style="padding-top:14px"><div class="card"><b>Join Member to collect ${STAMPS ? 'stamps' : 'points'}</b><p class="small">${esc(rule)} Free to join.</p><button class="btn gold" data-a="join">Join now</button></div></div>`;
+  return `<div class="menuhead"><div class="st"><b>Rewards</b></div></div><div class="sec" style="padding-top:12px">
+  <div class="member" style="display:block"><div class="small" style="color:#cdbf9f">${esc(m.name)} · member</div><div style="display:flex;justify-content:space-between;align-items:end"><div class="lv">${STAMPS ? 'Stamp card' : 'Points'}</div><div><span class="pts">${STAMPS ? m.stamps + '/' + STAMPN : m.points}</span> <span class="small" style="color:#cdbf9f">${STAMPS ? 'stamps' : 'points'}</span></div></div><div class="small" style="color:#cdbf9f">${esc(rule)}</div></div>
+  ${STAMPS ? `<div class="card"><b>Stamp card</b> <span class="small">${STAMPN - m.stamps} more for a free drink</span><div class="stamps" style="grid-template-columns:repeat(5,1fr)">${Array.from({ length: STAMPN }, (_, i) => `<i class="${i < m.stamps ? 'on' : ''}">${i === STAMPN - 1 ? 'FREE' : i < m.stamps ? '✓' : i + 1}</i>`).join('')}</div></div>` : ''}
+  <h3>My coupons (${cps.length})</h3>${cps.map((c) => `<div class="coupon"><b>${esc(COUPONS[c.id].title)}</b><span class="small">Used for you at checkout when it saves you the most</span></div>`).join('') || `<p class="small">${STAMPS ? 'Your free drink coupon shows here when your card is full.' : 'No coupons right now.'}</p>`}
+  <div style="height:20px"></div></div>`;
+}
 function rewardsHTML() {
+  if (REAL) return realRewardsHTML();
   const m = mem();
   if (!m.joined) return `<div class="menuhead"><div class="st"><b>Rewards</b></div></div><div class="sec" style="padding-top:14px"><div class="card"><b>Join Member to unlock rewards</b><p class="small">Points on every cup, four levels, a stamp card, the points shop and a birthday drink. Free.</p><button class="btn gold" data-a="join">Join now</button></div>${LEVELS.map((l) => `<div class="card"><b>${esc(l.name)}</b> <span class="small">from ${l.min} points</span><div class="small">${l.perks.map(esc).join(' · ')}</div></div>`).join('')}</div>`;
   const lv = levelOf(m.life), nx = nextLevel(m.life);
@@ -2174,7 +2206,7 @@ function meHTML() {
   const m = mem(), li = loggedIn();
   if (!li) return `<div class="menuhead"><div class="st"><b>Me</b></div></div><div class="sec" style="padding-top:14px"><div class="card"><b>You're browsing as a guest</b><p class="small">Log in to order, collect points and see your LINE orders here too.</p><button class="btn" data-a="sheet" data-v="login">Log in</button></div>${orderHistHTML()}</div>`;
   return `<div class="menuhead"><div class="st"><b>Me</b></div></div><div class="sec" style="padding-top:12px">
-  <div class="card prof"><span class="avatar big">${esc(m.name[0])}</span><div style="flex:1"><b>${esc(m.name)}</b><div class="small">${m.joined ? esc(levelOf(m.life).name) + ' member' : 'Not a member yet'}</div></div>${m.joined ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>
+  <div class="card prof"><span class="avatar big">${esc(m.name[0])}</span><div style="flex:1"><b>${esc(m.name)}</b><div class="small">${m.joined ? (REWARDS ? esc(levelOf(m.life).name) + ' member' : 'Member') : REWARDS ? 'Not a member yet' : esc(SHOPNAME())}</div></div>${m.joined || !REWARDS ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>
   ${orderHistHTML()}${LIVEPAY ? '' : `<button class="card wallet" data-a="go" data-v="wallet"><span style="flex:1"><span class="small">Shop Wallet</span><b class="price" style="display:block;font-size:22px">${baht(m.wallet)}</b></span><span class="linkbtn">Top up ›</span></button>`}
   <div class="card list">
     ${REAL && !LINEON ? '' : `<div class="line"><span>LINE account</span><span class="pill p-ready">${(REAL ? LN.loggedIn : C.ch === 'line' || C.webLogged) ? 'Linked' : 'Not linked'}</span></div>`}
@@ -2468,6 +2500,7 @@ function renderC(keepScroll) {
   const sheetScroll = keepSheet ? grabScroll(ph, ['.sb']) : {};
   const ovScroll = keepOv ? grabScroll(ph, ['.chatbody']) : {};
   lastC.s = sKey; lastC.sh = shKey; lastC.ov = ovKey;
+  if (!REWARDS && C.screen === 'rewards') C.screen = 'home';
   const body = { table: myTableHTML, home: homeHTML, stores: storesHTML, menu: menuHTML, checkout: checkoutHTML, pay: payHTML, order: orderHTML, orders: ordersHTML, rewards: rewardsHTML, me: meHTML, wallet: walletHTML, group: groupHTML }[sc] || homeHTML;
   const toast = C.toast ? `<div class="toast ${C.ch === 'web' ? 'web' : ''}" data-a="${C.toast.id ? 'open' : 'overlay'}" data-v="${esc(C.toast.id || 'chat')}" role="status"><div class="th"><span>${C.ch === 'line' ? 'LINE · ' + esc(SHOPNAME()) : (REAL ? esc(location.host) : 'order.poscraft.co.th')}</span><span>now</span></div><div class="tb"><b>${esc(C.toast.t)}</b>${esc(C.toast.b)}</div></div>` : '';
   const noTabs = sc === 'checkout' || sc === 'pay';
@@ -2573,7 +2606,7 @@ const CUSTOMER_ACTIONS = {
   joinverify: () => {
     if (mem().joined) { C.sheet = null; C.join = null; pushNote('You are already a member', 'Your points and coupons stay as they are.'); return; }
     const ph = C.join.phone;
-    editMe((m) => { m.joined = true; m.phone = ph; if (REAL) { m.pdpaAt = Date.now(); if (LN.profile) { m.name = LN.profile.name; m.lineId = LN.profile.userId; m.linePic = LN.profile.pictureUrl; } else if (C.join.name && C.join.name.trim()) m.name = C.join.name.trim().slice(0, 40); } m.points += 50; m.life += 50; m.coupons = [...(m.coupons || []), { key: uid(), id: 'welcome', used: false }, { key: uid(), id: 'two15', used: false }, ...(REAL ? [] : [{ key: uid(), id: 'freedel', used: false }])]; m.wallet = m.wallet || 0; m.walletLog = m.walletLog || []; });
+    editMe((m) => { m.joined = true; m.phone = ph; if (REAL) { m.pdpaAt = Date.now(); if (LN.profile) { m.name = LN.profile.name; m.lineId = LN.profile.userId; m.linePic = LN.profile.pictureUrl; } else if (C.join.name && C.join.name.trim()) m.name = C.join.name.trim().slice(0, 40); } if (!REAL) { m.points += 50; m.life += 50; } m.coupons = [...(m.coupons || []), { key: uid(), id: 'welcome', used: false }, { key: uid(), id: 'two15', used: false }, ...(REAL ? [] : [{ key: uid(), id: 'freedel', used: false }])]; m.wallet = m.wallet || 0; m.walletLog = m.walletLog || []; });
     C.sheet = null; C.join = null; pushNote('Welcome to Member', 'You got 50 points, a ฿20 welcome coupon' + (REAL ? ' and 15% off 2 drinks' : ', 15% off 2 drinks and free delivery'));
   },
   placepay: () => { startPay(); },
@@ -2606,7 +2639,7 @@ const CUSTOMER_ACTIONS = {
   custpicked: (v) => { const o = S.orders[v]; if (o && (o.status === 'ready' || o.status === 'delivering') && tapOnce('cp' + v)) { advance(o, 'done', 'customer'); render(true); } },
   rstar: (v) => { C.rate.stars = +v; renderC(true); },
   rtag: (v) => { const t = C.rate.tags, i = t.indexOf(v); i >= 0 ? t.splice(i, 1) : t.push(v); renderC(true); },
-  ratesend: () => { const o = S.orders[C.view]; if (o) { putOrder({ ...o, rating: { ...C.rate, at: Date.now() } }); if (mem().joined) editMe((m) => { m.points += 10; m.life += 10; }); } C.sheet = null; pushNote('Thanks for your review', mem().joined ? '+10 points' : 'It helps other customers choose'); },
+  ratesend: () => { const o = S.orders[C.view]; if (o) { putOrder({ ...o, rating: { ...C.rate, at: Date.now() } }); if (mem().joined && !REAL) editMe((m) => { m.points += 10; m.life += 10; }); } C.sheet = null; pushNote('Thanks for your review', mem().joined && !REAL ? '+10 points' : 'It helps other customers choose'); },
   taxsave: () => { const t = C.tax; editMe((m) => { m.taxProfile = { ...t, taxId: t.taxId.replace(/\D/g, '') }; }); C.sheet = null; if (C.etaxAfter) { C.etax = true; C.etaxAfter = false; } renderC(true); },
   etaxsend: () => { const t = C.tax, o = S.orders[C.view]; editMe((m) => { m.taxProfile = { ...t, taxId: t.taxId.replace(/\D/g, '') }; }); if (o) putOrder({ ...o, etax: { ...t } }); C.sheet = null; pushNote('e-Tax invoice requested', 'The PDF goes to ' + t.email + ' (demo, nothing is sent)'); },
   checkin: () => {
@@ -2657,7 +2690,7 @@ function customerTick(n) {
     const el = $('#count'); if (el) el.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
     if (!left) { const top = C.pending.topup; C.pending = null; C.screen = top ? 'wallet' : 'checkout'; pushNote('PromptPay QR expired', 'No money was taken. Tap Pay again for a new QR.'); renderC(); }
   }
-  if (n % 4 === 0 && C.screen === 'home' && !C.sheet) { C.ban = (C.ban + 1) % BANNERS.length; const tr = document.querySelector('.bantrack'); if (tr) tr.style.transform = `translateX(-${C.ban * 100}%)`; document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === C.ban)); }
+  if (n % 4 === 0 && C.screen === 'home' && !C.sheet) { C.ban = (C.ban + 1) % banners().length; const tr = document.querySelector('.bantrack'); if (tr) tr.style.transform = `translateX(-${C.ban * 100}%)`; document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === C.ban)); }
 }
 
 /* ---------- store: state and console screens ----------
@@ -3318,7 +3351,7 @@ const STORE_ACTIONS = {
     const m = ST.member ? mem() : null, joined = m && m.joined;
     if (v === 'wallet' && (!joined || m.wallet < total)) return;
     if (v === 'promptpay' && REAL && PPID && !ST.ppOk) { ST.ppDue = { total }; render(true); return; }
-    const o = placeOrder({ store: ST.store, channel: 'pos', fulfil: 'pickup', slot: 'asap', items, subtotal: sub0, discount: 0, fee: 0, total, svc: ch.svc, vat: ch.vat, svcPct: SVC, vatPct: VATP, vatAdded: VATADD, rk: rkey(), pay: v === 'later' ? 'counter' : v, unpaid: v === 'later', table: TABLES && ST.posTable ? ST.posTable : null, tableSess: TABLES && ST.posTable ? posSess(ST.posTable) : null, customer: joined ? ME : null, memberId: joined ? ME : null, level: joined ? levelOf(m.life).id : null, ptsEarn: joined ? Math.floor(total / 10) * levelOf(m.life).mult : 0, note: '', straw: true, pickupCode: String(1000 + Math.floor(Math.random() * 9000)) });
+    const o = placeOrder({ store: ST.store, channel: 'pos', fulfil: 'pickup', slot: 'asap', items, subtotal: sub0, discount: 0, fee: 0, total, svc: ch.svc, vat: ch.vat, svcPct: SVC, vatPct: VATP, vatAdded: VATADD, rk: rkey(), pay: v === 'later' ? 'counter' : v, unpaid: v === 'later', table: TABLES && ST.posTable ? ST.posTable : null, tableSess: TABLES && ST.posTable ? posSess(ST.posTable) : null, customer: joined ? ME : null, memberId: joined ? ME : null, level: joined ? levelOf(m.life).id : null, ptsEarn: joined ? earnFor(total, m.life) : 0, note: '', straw: true, pickupCode: String(1000 + Math.floor(Math.random() * 9000)) });
     if (v === 'wallet') editMe((x) => { x.wallet -= total; x.walletLog = [{ t: 'Counter ' + o.no, amt: -total, at: Date.now() }, ...(x.walletLog || [])].slice(0, 40); });
     ST.cart = []; ST.member = null; ST.posNote = v === 'later' ? o.no + ' is on ' + TL(o.table).toLowerCase() + '\'s bill and goes to the kitchen now.' : null; render(true); if (v !== 'later') receiptModal(o);
   },

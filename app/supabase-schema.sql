@@ -14,6 +14,9 @@ create table if not exists public.pc_docs (
 );
 create index if not exists pc_docs_rev on public.pc_docs (rev);
 create index if not exists pc_docs_coll on public.pc_docs (coll, owner, created_at);
+-- orders by branch and time (Sales) and by table bill (receipts, Close table)
+create index if not exists pc_docs_osales on public.pc_docs ((data->>'store'), (data->>'createdAt')) where coll = 'orders';
+create index if not exists pc_docs_obill on public.pc_docs ((data->>'tableSess')) where coll = 'orders';
 
 -- every change gets a new revision number, so each device only downloads what changed
 create or replace function public.pc_bump() returns trigger

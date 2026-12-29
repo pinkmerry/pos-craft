@@ -293,6 +293,7 @@ let pairTimer = null;
 async function showOwner() {
   W.branches = (SHOP && SHOP.stores || []).map((s) => ({ ...s })); W.name = SHOP && SHOP.name; W.th = SHOP && SHOP.th;
   W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
+  W.rewards = !SHOP || SHOP.rewards !== false; W.stampN = (SHOP && SHOP.stampGoal) || 10; W.bpp = (SHOP && SHOP.bahtPerPoint) || 100; W.ptv = (SHOP && SHOP.pointValue) || 1;
   W.kind = (SHOP && SHOP.kind) || 'cafe'; W.svc = (SHOP && SHOP.serviceCharge) || 0; W.svcOn = W.svc > 0; W.vatRate = SHOP && SHOP.vatRate != null ? SHOP.vatRate : 7; W.vatMode = W.vatRate === 0 ? 'none' : SHOP && SHOP.vatAdded ? 'add' : 'incl'; W.taxId = (SHOP && SHOP.taxId) || ''; W.tables = (SHOP && SHOP.tables) || 10; W.tableCode = !SHOP || SHOP.tableCode !== false; W.tableNames = (SHOP && SHOP.tableNames) || [];
   const R = SHOP && SHOP.kind === 'restaurant', L = (SHOP && SHOP.line) || {};
   W.sec = W.sec || (location.hash.match(/^#(home|shop|team|line|acct)$/) || [])[1] || 'home'; W.printed = LS.getItem('pc-printed') === '1'; W.staffN = null; W.devN = null;
@@ -308,7 +309,8 @@ async function showOwner() {
     </div></div>
   <nav class="tabs">${tab('home', 'shop', 'Get started')}${tab('shop', R ? 'table' : 'cup', R ? 'Shop and tables' : 'Shop')}${tab('team', 'people', 'Staff and devices')}${tab('line', 'line', 'LINE')}${tab('acct', 'key', 'Owner account')}</nav>
   <section class="sec" data-s="home"><div class="card"><div class="sechead">${icon('shop')}<h2>Get your shop ready</h2></div><p class="mut" id="todop">A few steps. Do them in any order.</p><div class="prog"><i id="todobar" style="width:0"></i></div><div id="todo"></div></div></section>
-  <section class="sec" data-s="shop"><div class="card"><div class="sechead">${icon(R ? 'table' : 'cup')}<h2>${R ? 'Shop, tables and payments' : 'Shop and payments'}</h2></div><div id="shopform"></div></div></section>
+  <section class="sec" data-s="shop"><div class="card"><div class="sechead">${icon(R ? 'table' : 'cup')}<h2>${R ? 'Shop, tables and payments' : 'Shop and payments'}</h2></div><div id="shopform"></div></div>
+  <div class="card"><div class="sechead">${icon('screen')}<h2>Home page slides</h2></div><p class="mut">The 3 slides that turn at the top of the customer app's home page. Leave a slide off to keep the built-in one.</p><div id="slideform" class="mut">Loading…</div></div></section>
   <section class="sec" data-s="team">
   <div class="card" id="staffcard"><div class="sechead">${icon('people')}<h2>Staff</h2></div><p class="mut">Add each person who works in the shop. They scan a join code with their own phone or the shop tablet and get the store screens. Only you can change these settings. Remove a person and all their devices are signed out.</p>
     <div class="row3" style="grid-template-columns:1fr auto"><label style="margin-bottom:0">Name<input id="stname" placeholder="For example Ploy" autocomplete="off" maxlength="40"></label><button id="staddbtn">Add staff</button></div><p class="err" id="est"></p>
@@ -340,7 +342,7 @@ async function showOwner() {
     const r = await call('staff', 'POST', { name }); if (!r.ok) return ($('#est').textContent = errOf(r));
     $('#est').textContent = ''; $('#stname').value = ''; await loadStaff(); staffCode(r.json.staff.id);
   };
-  drawShopForm(); drawLine(); loadStaff(); loadDevices(); loadLineCustomers(); checkUpdate();
+  drawShopForm(); drawSlides(); drawLine(); loadStaff(); loadDevices(); loadLineCustomers(); checkUpdate();
 }
 
 /* ---------- the owner's checklist ---------- */
@@ -563,6 +565,12 @@ function drawShopForm() {
     <h3>${icon('pay')} Payments</h3>
     <label>PromptPay number (optional: mobile number or 13-digit ID)<input id="spp" value="${esc(W.promptpay || '')}" inputmode="numeric" placeholder="0812345678"></label>
     <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}><span><b>Test mode</b><br><span class="mut">Show pretend payment screens so you can try ordering first.</span></span></label>
+    <h3>${icon('cup')} Customer app</h3>
+    <label class="ck"><input type="checkbox" id="srew" ${W.rewards !== false ? 'checked' : ''}><span><b>Rewards</b><br><span class="mut">${W.kind === 'restaurant' ? 'Members get points on what they pay and use them for money off.' : 'Members get a stamp for every drink and a free drink when the card is full.'} Turn off to hide the Rewards tab, points, stamps and coupons in the customer app.</span></span></label>
+    <div id="rewbox" class="row" style="${W.rewards !== false ? '' : 'display:none'}">${W.kind === 'restaurant'
+      ? `<label>Baht paid for 1 point<input id="sbpp" type="number" min="1" step="1" inputmode="numeric" value="${esc(W.bpp)}"></label><label>Baht off for each point used<input id="sptv" type="number" min="0.1" step="0.1" inputmode="decimal" value="${esc(W.ptv)}"></label>`
+      : `<label>Drinks for 1 free drink<input id="sstamp" type="number" min="2" max="100" step="1" inputmode="numeric" value="${esc(W.stampN)}"></label>`}</div>
+    <p class="mut" id="rewex" style="${W.rewards !== false ? '' : 'display:none'}"></p>
     <h3>${icon('pay')} Service charge and VAT</h3>
     <label class="ck"><input type="checkbox" id="ssvcon" ${W.svcOn ? 'checked' : ''}><span><b>Add a service charge</b><br><span class="mut">Added on top of the food and drinks, on every order and bill.</span></span></label>
     <div id="svcbox" style="${W.svcOn ? '' : 'display:none'}"><label>Service charge (%)<input id="ssvc" type="number" min="0" max="30" step="0.5" inputmode="decimal" value="${esc(W.svcOn ? W.svc : 10)}" style="max-width:140px"></label></div>
@@ -571,12 +579,17 @@ function drawShopForm() {
     <p class="mut" id="chex"></p>
     <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
     <div class="actions"><button id="saveshop">Save changes</button></div><p class="err" id="eshop"></p>`;
-  const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked;
+  const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; W.rewards = $('#srew').checked;
+    if ($('#sstamp')) W.stampN = Math.max(2, Math.min(100, Math.floor(+$('#sstamp').value) || 10));
+    if ($('#sbpp')) { W.bpp = Math.max(1, Math.round(+$('#sbpp').value) || 100); W.ptv = Math.max(0.1, Math.round((+$('#sptv').value || 1) * 10) / 10); }
     W.svcOn = $('#ssvcon').checked; W.svc = Math.max(0, Math.min(30, +$('#ssvc').value || 0)); W.vatMode = $('#svatmode').value; W.vatRate = Math.max(0, Math.min(30, +$('#svat').value || 0)); W.taxId = $('#staxid').value.replace(/[^0-9-]/g, ''); };
   const example = () => { readPay(); const p = 100, sv = W.svcOn ? Math.round(p * W.svc / 100) : 0, pre = p + sv, vr = W.vatMode === 'none' ? 0 : W.vatRate;
     const v = W.vatMode === 'add' ? Math.round(pre * vr / 100) : 0, tot = pre + v;
     $('#chex').innerHTML = `Example: a ฿100 order${sv ? ` + service charge ฿${sv}` : ''}${v ? ` + VAT ฿${v}` : ''} = <b>฿${tot}</b>${W.vatMode === 'incl' && vr ? ` (VAT ${vr}% included: ฿${(Math.round(pre * vr / (100 + vr) * 100) / 100).toFixed(2)})` : ''}. Amounts are rounded to the baht.`;
     $('#svcbox').style.display = W.svcOn ? '' : 'none'; $('#vatbox').style.display = W.vatMode === 'none' ? 'none' : ''; };
+  const rewEx = () => { readPay(); $('#rewbox').style.display = $('#rewex').style.display = W.rewards ? '' : 'none';
+    $('#rewex').textContent = W.kind === 'restaurant' ? `Example: a bill of ฿${W.bpp * 5} paid in full gives ${5} points; ${5} points take ฿${Math.round(5 * W.ptv * 10) / 10} off a later bill. Points come from the final amount paid.` : `Example: buy ${W.stampN} drinks and the next one is free.`; };
+  ['#srew', '#sstamp', '#sbpp', '#sptv'].forEach((k) => { const e = $(k); if (e) e.oninput = e.onchange = rewEx; }); rewEx();
   ['#ssvcon', '#ssvc', '#svatmode', '#svat'].forEach((k) => { const e = $(k); e.oninput = e.onchange = example; }); example();
   bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); readKind(); drawShopForm(); });
   bindKind();
@@ -585,11 +598,68 @@ function drawShopForm() {
     if (W.svcOn && !(W.svc > 0)) W.svcOn = false;
     if (W.vatMode !== 'none' && !(W.vatRate > 0)) W.vatMode = 'none';
     if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#eshop').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
-    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay, serviceCharge: W.svcOn ? W.svc : 0, vatRate: W.vatMode === 'none' ? 0 : W.vatRate, vatAdded: W.vatMode === 'add', taxId: W.taxId, kind: W.kind, tables: W.tables, tableCode: W.tableCode, tableNames: W.tableNames || [] });
+    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay, rewards: W.rewards !== false, stampGoal: W.stampN, bahtPerPoint: W.bpp, pointValue: W.ptv, serviceCharge: W.svcOn ? W.svc : 0, vatRate: W.vatMode === 'none' ? 0 : W.vatRate, vatAdded: W.vatMode === 'add', taxId: W.taxId, kind: W.kind, tables: W.tables, tableCode: W.tableCode, tableNames: W.tableNames || [] });
     if (!r.ok) return ($('#eshop').textContent = errOf(r));
     SHOP = r.json.shop; LS.setItem('pc-shop-cache', JSON.stringify(SHOP)); W.branches = SHOP.stores.map((s) => ({ ...s })); $('#hname').textContent = SHOP.name;
     drawShopForm(); $('#eshop').innerHTML = '<span class="ok">Saved. Devices pick it up the next time the app opens.</span>';
   };
+}
+/* ---------- the customer app's home page slides: title, line of text and a picture, kept as config/slide1..3 ---------- */
+const SLIDE_W = 1200, SLIDE_H = 600;
+async function drawSlides() {
+  const host = $('#slideform'); if (!host) return;
+  const r = await call('changes?since=0');
+  const have = {}; ((r.json && r.json.docs) || []).forEach((d) => { const m = /^config\/slide([123])$/.exec(d.p); if (m && d.d) have[m[1]] = d.d; });
+  W.slides = [1, 2, 3].map((n) => ({ on: false, t: '', s: '', img: '', ...(have[n] || {}) }));
+  renderSlides();
+}
+function renderSlides() {
+  const host = $('#slideform'); if (!host) return;
+  host.classList.remove('mut');
+  host.innerHTML = W.slides.map((x, i) => `<div class="slideed" data-n="${i + 1}" style="border:1px solid #e6e1d6;border-radius:14px;padding:12px;margin:10px 0">
+    <label class="ck"><input type="checkbox" data-k="on" ${x.on ? 'checked' : ''}><span><b>Slide ${i + 1}</b> <span class="mut">shown in the app</span></span></label>
+    <div class="row"><label>Title (up to 40 letters)<input data-k="t" maxlength="40" value="${esc(x.t)}" placeholder="Osmanthus season"></label><label>Text under the title (up to 80 letters)<input data-k="s" maxlength="80" value="${esc(x.s)}" placeholder="New roasted oolong latte"></label></div>
+    <div style="position:relative;aspect-ratio:2/1;max-width:420px;border-radius:12px;overflow:hidden;background:${/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.img || '') ? `#222 url('${x.img}') center/cover` : 'linear-gradient(150deg,#1f5a43,#2f7a5c)'};color:#fff;padding:14px;display:flex;flex-direction:column;justify-content:flex-end">
+      <span style="position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.55),rgba(0,0,0,0) 70%)"></span><b style="position:relative;font-size:20px">${esc(x.t || 'Your title')}</b><span style="position:relative;font-size:13px">${esc(x.s || 'Your text')}</span></div>
+    <p class="mut" style="margin:8px 0 4px">Picture: <b>${SLIDE_W} × ${SLIDE_H} px</b> (2:1, wide), JPG, PNG or WebP. Keep words and faces in the middle, because small phones can cut the edges. A bigger picture is made smaller for you.</p>
+    <div class="actions" style="justify-content:flex-start"><label style="display:inline-block;cursor:pointer;border:1px solid currentColor;border-radius:999px;padding:7px 14px;margin:0">Choose picture<input type="file" accept="image/jpeg,image/png,image/webp" data-k="file" style="display:none"></label>${x.img ? '<button class="ghost" data-k="noimg" type="button">Remove picture</button>' : ''}</div></div>`).join('')
+    + '<div class="actions"><button id="saveslides">Save slides</button></div><p class="err" id="eslides"></p>';
+  const read = () => host.querySelectorAll('.slideed').forEach((el) => { const x = W.slides[+el.dataset.n - 1]; x.on = el.querySelector('[data-k=on]').checked; x.t = el.querySelector('[data-k=t]').value.trim().slice(0, 40); x.s = el.querySelector('[data-k=s]').value.trim().slice(0, 80); });
+  host.querySelectorAll('[data-k=file]').forEach((inp) => { inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return; read();
+    const n = +inp.closest('.slideed').dataset.n;
+    try { W.slides[n - 1].img = await shrink(f); W.slides[n - 1].on = true; } catch (e) { $('#eslides').textContent = 'That picture could not be read. Try a JPG or PNG.'; return; }
+    renderSlides(); }; });
+  host.querySelectorAll('[data-k=noimg]').forEach((b) => { b.onclick = () => { read(); W.slides[+b.closest('.slideed').dataset.n - 1].img = ''; renderSlides(); }; });
+  $('#saveslides').onclick = async () => {
+    read();
+    for (let i = 0; i < 3; i++) if (W.slides[i].on && !W.slides[i].t) return ($('#eslides').textContent = 'Slide ' + (i + 1) + ' needs a title, or untick it.');
+    for (let i = 0; i < 3; i++) {
+      const x = W.slides[i];
+      const r = await call('doc/config/slide' + (i + 1), 'PUT', { data: { id: 'slide' + (i + 1), on: !!x.on, t: x.t, s: x.s, img: x.img || '' } });
+      if (!r.ok) return ($('#eslides').textContent = errOf(r));
+    }
+    $('#eslides').innerHTML = '<span class="ok">Saved. Customers see the new slides the next time the app opens.</span>';
+  };
+}
+/* a picture is made at most 1200 × 600 (cut to 2:1 from the middle) and saved as a JPG of about 100 KB */
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const want = SLIDE_W / SLIDE_H, r = im.width / im.height;
+      let sw = im.width, sh = im.height, sx = 0, sy = 0;
+      if (r > want) { sw = im.height * want; sx = (im.width - sw) / 2; } else { sh = im.width / want; sy = (im.height - sh) / 2; }
+      const w = Math.min(SLIDE_W, Math.round(sw)), h = Math.round(w / want);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      let q = 0.82, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 200 * 1024 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      res(out);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad picture')); };
+    im.src = url;
+  });
 }
 start();
 </script>

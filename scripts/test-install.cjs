@@ -217,7 +217,11 @@ async function serverRun(browser) {
     await fetch('api/doc/members/' + me, { method: 'PUT', headers: h, body: JSON.stringify({ data: { ...cur, id: me, points: (cur.points || 0) + 5000, life: (cur.life || 0) + 5000 } }) });
     const now = await fetch('api/changes?since=0', { headers: h }).then((r) => r.json()).then((j) => (j.docs.find((d) => d.p === 'members/' + me) || {}).d);
     return [cur.points || 0, now && now.points]; });
-  ok(pts[1] <= pts[0] + 60, 'a phone cannot give itself points: +5000 asked, the card went from ' + pts[0] + ' to ' + pts[1]);
+  ok(pts[1] <= pts[0] + 20, 'a phone cannot give itself points: +5000 asked, the card went from ' + pts[0] + ' to ' + pts[1]);
+  // a cafe's stamp card uses the owner's number
+  await owner.evaluate(async () => { const s = await (await fetch('api/shop')).json(); await fetch('api/shop', { method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + localStorage.getItem('pc-token') }, body: JSON.stringify({ ...s, stampGoal: 12 }) }); });
+  await other.goto(other.url().split('#')[0].replace(/\?.*$/, '') + '?go=rewards&r=1', { waitUntil: 'networkidle0' }); await sleep(2500);
+  ok(/12 stamps give you 1 free drink/.test(await other.$eval('#phone', (e) => e.innerText)), 'a cafe\'s Rewards page shows the owner\'s stamp card rule (12 drinks, 1 free)');
   await ipad.bringToFront();
   await until(() => ipad.$(`[data-a="markpaid"][data-v="${o2.id}"]`), 12000);
   ok(/TO PAY/.test(await text(ipad, '#spane')), 'the iPad shows TO PAY on the order');

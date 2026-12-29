@@ -742,6 +742,87 @@ rep2("""  let hh = location.hash;
   if (qs && !openStoreLink.q) { openStoreLink.q = true; const qt = lq.match(/[?&]t=(\\d{1,3})(?:&|$)/); hh = '#s=' + qs[1] + (qt ? '&t=' + qt[1] : ''); }
   if (!/^#s=/i.test(hh)) {""")
 
+# ---------- 0.6.3: Rewards can be turned off in Shop setup; the shop sets its own home page slides ----------
+rep2("const VATADD = REAL && !!SHOPX.vatAdded && VATP > 0;", """const VATADD = REAL && !!SHOPX.vatAdded && VATP > 0;
+/* Shop setup > Rewards: off hides the Rewards tab, points, stamps and coupons for customers */
+const REWARDS = !REAL || SHOPX.rewards !== false;
+if (!REWARDS) document.documentElement.classList.add('pc-norew');""")
+rep2("""${t('orders', 'Orders', 'orders')}${t('rewards', 'Rewards', 'gift')}${t('me', 'Me', 'me')}</nav>`;""", """${t('orders', 'Orders', 'orders')}${REWARDS ? t('rewards', 'Rewards', 'gift') : ''}${t('me', 'Me', 'me')}</nav>`;""")
+rep2(".tabbar{grid-template-columns:repeat(5,1fr)}", ".tabbar{grid-template-columns:repeat(5,1fr)}\nhtml.pc-norew .tabbar{grid-template-columns:repeat(4,1fr)}\n.banslide.pic{position:relative}.banslide.pic::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.05) 70%)}.banslide.pic>*{position:relative}")
+rep2("""<button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button><button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button></div>""",
+     """${LIVEPAY ? '' : `<button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button>`}${REWARDS ? `<button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button>` : ''}</div>""")
+rep2("""    ${m.joined ? `<button class="member" data-a="go" data-v="rewards">""", """    ${m.joined && REWARDS ? `<button class="member" data-a="go" data-v="rewards">""")
+rep2("""    ${myCoupons().slice(0, 2).map((c) =>""", """    ${!REWARDS ? '' : myCoupons().slice(0, 2).map((c) =>""")
+rep2("""    <div class="card"><button class="rowbtn" data-a="${m.joined ? 'sheet' : 'join'}" data-v="coupon">""", """    ${REWARDS ? '' : '<!--'}<div class="card"><button class="rowbtn" data-a="${m.joined ? 'sheet' : 'join'}" data-v="coupon">""")
+rep2("""<span class="price" style="font-size:14px;color:var(--red)">${t.ptsVal ? '−' + baht(t.ptsVal) : ''}</span></button>` : ''}</div>""", """<span class="price" style="font-size:14px;color:var(--red)">${t.ptsVal ? '−' + baht(t.ptsVal) : ''}</span></button>` : ''}</div>${REWARDS ? '' : '-->'}""")
+rep2("""  const after = o.status === 'done' ? `<div class="card"><div class="line"><span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span></div>""", """  const after = o.status === 'done' ? `<div class="card">${REWARDS ? `<div class="line"><span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span></div>` : ''}""")
+rep2("""  if (m.joined) {
+    if (C.coupon === 'auto') coupKey = bestCoupon(cart, sub, fee);""", """  if (m.joined && REWARDS) {
+    if (C.coupon === 'auto') coupKey = bestCoupon(cart, sub, fee);""")
+rep2("""  if (m.joined && C.usePts) ptsVal =""", """  if (m.joined && REWARDS && C.usePts) ptsVal =""")
+rep2("""  const earn = m.joined ? Math.floor(total / 10) * levelOf(m.life).mult : 0;""", """  const earn = m.joined && REWARDS ? Math.floor(total / 10) * levelOf(m.life).mult : 0;""")
+rep2("""<div class="small">${m.joined ? esc(levelOf(m.life).name) + ' member' : 'Not a member yet'}</div></div>${m.joined ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>""", """<div class="small">${m.joined ? (REWARDS ? esc(levelOf(m.life).name) + ' member' : 'Member') : REWARDS ? 'Not a member yet' : esc(SHOPNAME())}</div></div>${m.joined || !REWARDS ? '' : '<button class="btn gold" data-a="join">Join</button>'}</div>""")
+rep2("""  const body = { table: myTableHTML,""", """  if (!REWARDS && C.screen === 'rewards') C.screen = 'home';
+  const body = { table: myTableHTML,""")
+# the shop's own slides (Shop setup > Home page slides), else the built-in ones
+rep2("""  db.doc('config/store').onSnapshot((snap) => {""", """  [1, 2, 3].forEach((n) => db.doc('config/slide' + n).onSnapshot((snap) => { S.slides = { ...(S.slides || {}), [n]: snap.exists ? snap.data() : null }; render(true); }, () => {}));
+  db.doc('config/store').onSnapshot((snap) => {""")
+rep2("""function homeHTML() {
+  if (TABLES && C.table)""", """const SLIDE_IMG = /^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+function banners() {
+  const own = REAL ? [1, 2, 3].map((n) => S.slides && S.slides[n]).filter((x) => x && x.on && x.t) : [];
+  return own.length ? own.map((x) => ({ t: String(x.t).slice(0, 40), s: String(x.s || '').slice(0, 80), a: 'go', v: 'menu', img: SLIDE_IMG.test(x.img || '') ? x.img : '', bg: 'linear-gradient(150deg,#1f5a43,#2f7a5c)' })) : BANNERS;
+}
+function homeHTML() {
+  if (TABLES && C.table)""")
+rep2("""  return `<div class="bancar"><div class="bantrack" style="transform:translateX(-${C.ban * 100}%)">${BANNERS.map((b) => `<button class="banslide" style="background:${b.bg}" data-a="${b.a}" data-v="${b.v}">""", """  const BN = banners(); if (C.ban >= BN.length) C.ban = 0;
+  return `<div class="bancar"><div class="bantrack" style="transform:translateX(-${C.ban * 100}%)">${BN.map((b) => `<button class="banslide${b.img ? ' pic' : ''}" style="background:${b.img ? `#222 url('${b.img}') center/cover` : b.bg}" data-a="${b.a}" data-v="${b.v}">""")
+rep2("""</button>`).join('')}</div><div class="dots">${BANNERS.map((_, i) =>""", """</button>`).join('')}</div><div class="dots">${BN.map((_, i) =>""")
+rep2("""C.ban = (C.ban + 1) % BANNERS.length;""", """C.ban = (C.ban + 1) % banners().length;""")
+
+# ---------- 0.6.3: reward rules the owner sets. Cafe: a stamp card (N drinks, 1 free). Restaurant: 1 point per ฿N paid ----------
+rep2("if (!REWARDS) document.documentElement.classList.add('pc-norew');", """if (!REWARDS) document.documentElement.classList.add('pc-norew');
+const STAMPN = REAL ? Math.max(2, Math.min(100, Math.floor(+SHOPX.stampGoal || 10))) : 10;          // cafe: drinks for one free drink
+const BPP = REAL ? Math.max(1, +SHOPX.bahtPerPoint || 100) : 10;                                      // restaurant: baht paid for 1 point
+const PTV = REAL ? Math.max(0.1, +SHOPX.pointValue || 1) : 0.1;                                        // restaurant: baht off for 1 point used
+const STAMPS = !REAL || !TABLES, POINTS = !REAL || TABLES;
+/* points from the final amount paid (after service charge, VAT, coupons and points used) */
+const earnFor = (total, life) => !REWARDS ? 0 : REAL ? (TABLES ? Math.floor(total / BPP) : 0) : Math.floor(total / 10) * levelOf(life).mult;""")
+rep2("  const earn = m.joined && REWARDS ? Math.floor(total / 10) * levelOf(m.life).mult : 0;", "  const earn = m.joined ? earnFor(total, m.life) : 0;")
+rep2("ptsEarn: joined ? Math.floor(total / 10) * levelOf(m.life).mult : 0, note: ''", "ptsEarn: joined ? earnFor(total, m.life) : 0, note: ''")
+rep2("  if (m.joined && REWARDS && C.usePts) ptsVal =", "  if (REAL && m.joined && REWARDS && POINTS && C.usePts) ptsVal = Math.max(0, Math.min(Math.floor(m.points * PTV), Math.floor((sub + fee - coupVal) * 0.3)));\n  else if (!REAL && m.joined && REWARDS && C.usePts) ptsVal =")
+rep2("ptsUse: ptsVal * 10, total, earn,", "ptsUse: REAL ? Math.ceil(ptsVal / PTV) : ptsVal * 10, total, earn,")
+rep2("""${m.joined ? `<button class="radio ${C.usePts ? 'on' : ''}" data-a="usepts" ${m.points < 100 ? 'disabled' : ''}><span class="r"></span><span style="flex:1"><b>Use points</b><div class="small">${m.points} points · 100 points = ฿10, up to 30% of the order</div>""",
+     """${m.joined && POINTS ? `<button class="radio ${C.usePts ? 'on' : ''}" data-a="usepts" ${m.points < (REAL ? 1 : 100) ? 'disabled' : ''}><span class="r"></span><span style="flex:1"><b>Use points</b><div class="small">${m.points} points · ${REAL ? '1 point = ' + baht(PTV) : '100 points = ฿10'}, up to 30% of the order</div>""")
+rep2("  while (x.stamps >= 10) { x.stamps -= 10; x.coupons.push({ key: uid(), id: 'stamp', used: false }); }", "  while (x.stamps >= STAMPN) { x.stamps -= STAMPN; x.coupons.push({ key: uid(), id: 'stamp', used: false }); }")
+rep2("  const extra = o.straw === false ? 5 : 0;", "  const extra = !REAL && o.straw === false ? 5 : 0;")
+rep2("  x.stamps += cups(o);", "  x.stamps += STAMPS && REWARDS ? cups(o) : 0;")
+rep2("if (mem().joined) editMe((m) => { m.points += 10; m.life += 10; }); }", "if (mem().joined && !REAL) editMe((m) => { m.points += 10; m.life += 10; }); }")
+rep2("mem().joined ? '+10 points' : 'It helps other customers choose'", "mem().joined && !REAL ? '+10 points' : 'It helps other customers choose'")
+rep2("m.points += 50; m.life += 50;", "if (!REAL) { m.points += 50; m.life += 50; }")
+rep2("""<div class="small" style="color:#cdbf9f">${m.stamps}/10 stamps · ${nextLevel(m.life) ? (nextLevel(m.life).min - m.life) + ' pts to ' + nextLevel(m.life).name : 'top level'}</div></div><div><div class="pts">${m.points}</div><div class="small" style="color:#cdbf9f;text-align:right">points</div></div></button>`""",
+     """<div class="small" style="color:#cdbf9f">${REAL ? (STAMPS ? `${m.stamps}/${STAMPN} stamps · ${STAMPN - m.stamps} more for a free drink` : `1 point for every ${baht(BPP)}`) : `${m.stamps}/10 stamps · ${nextLevel(m.life) ? (nextLevel(m.life).min - m.life) + ' pts to ' + nextLevel(m.life).name : 'top level'}`}</div></div><div><div class="pts">${REAL && STAMPS ? m.stamps : m.points}</div><div class="small" style="color:#cdbf9f;text-align:right">${REAL && STAMPS ? 'stamps' : 'points'}</div></div></button>`""")
+rep2("""function rewardsHTML() {
+  const m = mem();""", """/* a real shop's Rewards page: the stamp card (cafe) or the points (restaurant), with the shop's own numbers */
+function realRewardsHTML() {
+  const m = mem(), cps = myCoupons();
+  const rule = STAMPS ? `Get a stamp for every drink. ${STAMPN} stamps give you 1 free drink.` : `Get 1 point for every ${baht(BPP)} you pay. Use them on your next bill: 1 point = ${baht(PTV)} off.`;
+  if (!m.joined) return `<div class="menuhead"><div class="st"><b>Rewards</b></div></div><div class="sec" style="padding-top:14px"><div class="card"><b>Join Member to collect ${STAMPS ? 'stamps' : 'points'}</b><p class="small">${esc(rule)} Free to join.</p><button class="btn gold" data-a="join">Join now</button></div></div>`;
+  return `<div class="menuhead"><div class="st"><b>Rewards</b></div></div><div class="sec" style="padding-top:12px">
+  <div class="member" style="display:block"><div class="small" style="color:#cdbf9f">${esc(m.name)} · member</div><div style="display:flex;justify-content:space-between;align-items:end"><div class="lv">${STAMPS ? 'Stamp card' : 'Points'}</div><div><span class="pts">${STAMPS ? m.stamps + '/' + STAMPN : m.points}</span> <span class="small" style="color:#cdbf9f">${STAMPS ? 'stamps' : 'points'}</span></div></div><div class="small" style="color:#cdbf9f">${esc(rule)}</div></div>
+  ${STAMPS ? `<div class="card"><b>Stamp card</b> <span class="small">${STAMPN - m.stamps} more for a free drink</span><div class="stamps" style="grid-template-columns:repeat(5,1fr)">${Array.from({ length: STAMPN }, (_, i) => `<i class="${i < m.stamps ? 'on' : ''}">${i === STAMPN - 1 ? 'FREE' : i < m.stamps ? '✓' : i + 1}</i>`).join('')}</div></div>` : ''}
+  <h3>My coupons (${cps.length})</h3>${cps.map((c) => `<div class="coupon"><b>${esc(COUPONS[c.id].title)}</b><span class="small">Used for you at checkout when it saves you the most</span></div>`).join('') || `<p class="small">${STAMPS ? 'Your free drink coupon shows here when your card is full.' : 'No coupons right now.'}</p>`}
+  <div style="height:20px"></div></div>`;
+}
+function rewardsHTML() {
+  if (REAL) return realRewardsHTML();
+  const m = mem();""")
+# an order line from another device may lack its toppings list (a counter or hand-made order): treat it as none
+rep2("""    const before = snapshotStatuses();
+    const next = docsOf(snap);""", """    const before = snapshotStatuses();
+    const next = docsOf(snap);
+    for (const o of Object.values(next)) if (o && Array.isArray(o.items)) for (const l of o.items) if (l && !Array.isArray(l.tops)) l.tops = [];""")
+
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')

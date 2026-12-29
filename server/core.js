@@ -34,7 +34,7 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.6.2';
+export const VERSION = '0.6.3';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -93,7 +93,8 @@ function checkGuestOrder(d, shop) {
   const base = Math.max(0, sub + fee - disc - pts), svc = svcP ? Math.round(base * svcP / 100) : 0, pre = base + svc;
   const want = add ? pre + Math.round(pre * vatP / 100) : pre;
   if (Math.abs(want - total) > 1 || Math.abs((num(d.svc) || 0) - svc) > 1) return 'The order total does not add up. Reload the page and try again.';
-  if (num(d.ptsEarn || 0) > Math.floor(total / 10) * 4 + 5) return 'Too many points for this order.';
+  const most = shop.rewards === false ? 0 : shop.kind === 'restaurant' ? Math.floor(total / (+shop.bahtPerPoint || 100)) : 0;
+  if (num(d.ptsEarn || 0) > most) return 'Too many points for this order.';
   return null;
 }
 /* what a customer phone may change on its own order after placing it */
@@ -111,7 +112,7 @@ async function guardMember(store, id, data, cur, devOwner, shop) {
     if (o && r.owner === devOwner && o.status === 'done' && o.memberId === id) { earn += Math.max(0, +o.ptsEarn || 0) + (o.straw === false ? 5 : 0); cupsNew += (o.items || []).reduce((a, l) => a + (+l.qty || 0), 0); }
     else delete data.got[oid];
   }
-  const used = c._bonus && c._bonus.day === day ? +c._bonus.used || 0 : 0, slack = Math.max(0, 60 - used);
+  const used = c._bonus && c._bonus.day === day ? +c._bonus.used || 0 : 0, slack = Math.max(0, 20 - used);
   const p0 = +c.points || 0, l0 = +c.life || 0, p1 = Math.max(0, +data.points || 0);
   const extra = Math.max(0, p1 - p0 - earn);
   data.points = Math.min(p1, p0 + earn + slack);
@@ -119,7 +120,7 @@ async function guardMember(store, id, data, cur, devOwner, shop) {
   data._bonus = { day, used: used + Math.min(extra, slack) };
   data.stamps = Math.min(Math.max(0, +data.stamps || 0), (+c.stamps || 0) + cupsNew);
   const nc = Array.isArray(data.coupons) ? data.coupons : [], cc = Array.isArray(c.coupons) ? c.coupons : [];
-  const more = (data.joined && !c.joined ? 3 : 0) + (data.points < p0 ? 2 : 0) + Math.floor(((+c.stamps || 0) + cupsNew) / 10);
+  const more = (data.joined && !c.joined ? 3 : 0) + (data.points < p0 ? 2 : 0) + Math.floor(((+c.stamps || 0) + cupsNew) / Math.max(2, (shop && +shop.stampGoal) || 10));
   if (nc.length > cc.length + more) data.coupons = nc.slice(0, cc.length + more);
   if (shop && shop.testPay === false) data.wallet = Math.min(Math.max(0, +data.wallet || 0), +c.wallet || 0);
   return data;
@@ -163,6 +164,13 @@ function cleanShop(x) {
     vatRate: x.vatRate === 0 || x.vatRate === '0' ? 0 : Math.max(0, Math.min(30, Math.round((Number.isFinite(+x.vatRate) && x.vatRate !== '' && x.vatRate != null ? +x.vatRate : 7) * 10) / 10)),
     vatAdded: !!x.vatAdded,
     taxId: String(x.taxId || '').replace(/[^0-9-]/g, '').slice(0, 20),
+    /* Rewards (points, stamps, coupons) for customers; off hides them in the customer app */
+    rewards: x.rewards !== false,
+    /* cafe: a stamp for every drink, this many stamps give one free drink. restaurant: 1 point for every this many baht of
+       the final bill, and each point used takes this many baht off */
+    stampGoal: Math.max(2, Math.min(100, Math.floor(+x.stampGoal) || 10)),
+    bahtPerPoint: Math.max(1, Math.min(100000, Math.round(+x.bahtPerPoint) || 100)),
+    pointValue: Math.max(0.1, Math.min(1000, Math.round((+x.pointValue || 1) * 10) / 10)),
     kind: x.kind === 'restaurant' ? 'restaurant' : 'cafe',
     tables: x.kind === 'restaurant' ? Math.max(1, Math.min(MAX_TABLES, Math.floor(+x.tables) || 10)) : 0,
     tableCode: x.kind === 'restaurant' ? x.tableCode !== false : false,
@@ -237,6 +245,12 @@ export async function handle(req, env, store, opts = {}) {
     return { over: n >= max, add: () => store.put({ path: k, coll: '_rl', id: k.slice(4), data: { n: n + 1, at: n ? r.at : now, exp: now + mins * 60000 } }), clear: () => (n ? store.del(k) : null) };
   };
 
+  /* orders that match, filtered by the database where it can (the same answer either way) */
+  const findOrders = async (f) => {
+    const rows = store.findOrders ? await store.findOrders(f) : await store.list('orders');
+    return rows.filter((r) => r.data && (!f.owner || r.owner === f.owner) && (!f.sess || r.data.tableSess === f.sess) && (!f.store || r.data.store === f.store)
+      && (f.from == null || r.data.createdAt >= f.from) && (f.to == null || r.data.createdAt < f.to));
+  };
   const newSession = async (r, name, staff) => {
     const t = rand(32);
     const key = '_sess/' + (await sha('s:' + t)).slice(0, 40);
@@ -326,8 +340,7 @@ export async function handle(req, env, store, opts = {}) {
     const lineOwner = (await sha('d:' + device)).slice(0, 32);
     let moved = 0;
     if (devOwner && !dev.startsWith('L') && devOwner !== lineOwner) {
-      for (const r of await store.list('orders')) {
-        if (r.owner !== devOwner || !r.data) continue;
+      for (const r of await findOrders({ owner: devOwner })) {
         await store.put({ path: r.path, coll: 'orders', id: r.id, owner: lineOwner, data: { ...r.data, customer: r.data.customer ? me : r.data.customer } }); moved++;
       }
       const anonMe = String(body && body.me || '').slice(0, 40), am = /^m-[A-Za-z0-9]{6,20}$/.test(anonMe) ? await store.get('members/' + anonMe) : null;
@@ -432,7 +445,7 @@ export async function handle(req, env, store, opts = {}) {
     }
     const bill = String(url.searchParams.get('bill') || '').match(/^([a-z0-9-]{1,24})\.(\d{1,3})\.([a-f0-9]{16})$/);
     if (bill) {
-      const os = (await store.list('orders')).map((r) => r.data).filter((o) => o && o.store === bill[1] && +o.table === +bill[2] && o.tableSess === bill[3] && o.status !== 'cancelled');
+      const os = (await findOrders({ sess: bill[3], store: bill[1] })).map((r) => r.data).filter((o) => +o.table === +bill[2] && o.status !== 'cancelled');
       if (!os.length) return fail(404, 'No such bill.');
       return json({ shop: head, orders: os.sort((a, b) => a.createdAt - b.createdAt).map(slim) });
     }
@@ -442,7 +455,7 @@ export async function handle(req, env, store, opts = {}) {
   if (path === 'sales' && method === 'GET') {
     if (!isStaff) return fail(403, 'Staff only');
     const st = String(url.searchParams.get('store') || ''), from = +url.searchParams.get('from') || 0, to = +url.searchParams.get('to') || Date.now();
-    const os = (await store.list('orders')).map((r) => r.data).filter((o) => o && (!st || o.store === st) && o.createdAt >= from && o.createdAt < to);
+    const os = (await findOrders({ store: st || undefined, from, to })).map((r) => r.data);
     return json(os.map((o) => ({ id: o.id, no: o.no, store: o.store, createdAt: o.createdAt, status: o.status, unpaid: !!o.unpaid, pay: o.pay, channel: o.channel,
       fulfil: o.fulfil, table: o.table || null, tableSess: o.tableSess || null, subtotal: o.subtotal, discount: (o.discount || 0) + (o.ptsVal || 0), svc: o.svc || 0, vat: o.vat || 0,
       vatAdded: !!o.vatAdded, total: o.total, items: (o.items || []).map((l) => ({ name: l.name, qty: l.qty, unit: l.unit })) })));
@@ -462,9 +475,9 @@ export async function handle(req, env, store, opts = {}) {
     if (!shop || shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
     const t = newTable(n), k = tableKey(st, n), was = await tableDoc(store, st, n);
     /* closing means paid: the bill's orders are marked done, paid and closed (the same as the staff screen writes), so the guests' phones clear the table and keep them only as history */
-    for (const r of await store.list('orders')) {
+    for (const r of await findOrders({ sess: was.session, store: st })) {
       const o = r.data;
-      if (o && o.store === st && +o.table === n && o.tableSess === was.session && !o.tableClosed) { const now = Date.now(); await store.put({ path: r.path, coll: 'orders', id: r.id, owner: r.owner, data: { ...o, tableClosed: now, unpaid: false, paidAt: o.unpaid ? now : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || now } } }); }
+      if (+o.table === n && !o.tableClosed) { const now = Date.now(); await store.put({ path: r.path, coll: 'orders', id: r.id, owner: r.owner, data: { ...o, tableClosed: now, unpaid: false, paidAt: o.unpaid ? now : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || now } } }); }
     }
     await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
     return json({ ok: true, ...t });
@@ -564,6 +577,14 @@ export async function handle(req, env, store, opts = {}) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return fail(400, 'Send {data: {...}}');
     if (JSON.stringify(data).length > MAX_DOC) return fail(413, 'Too big');
     if (coll !== 'config' && data.id !== id) return fail(400, 'The id inside must match the address');
+    /* the home page slides: a title, a line of text and a picture (a JPG, PNG or WebP made smaller in Shop setup) */
+    if (coll === 'orders' && Array.isArray(data.items)) data.items = data.items.map((l) => (l && typeof l === 'object' ? { ...l, tops: Array.isArray(l.tops) ? l.tops.filter((t) => typeof t === 'string').slice(0, 12) : [] } : l));
+    if (coll === 'config' && /^slide[123]$/.test(id)) {
+      const img = String(data.img || '');
+      if (img && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) return fail(400, 'The slide picture must be a JPG, PNG or WebP.');
+      for (const k of Object.keys(data)) if (!['id', 'on', 't', 's', 'img'].includes(k)) delete data[k];
+      Object.assign(data, { id, on: !!data.on, t: String(data.t || '').slice(0, 40), s: String(data.s || '').slice(0, 80), img });
+    }
     /* a new order belongs to the phone that placed it, also when that phone is signed in as staff (an owner ordering from
        their own phone, or a shop phone signed in with LINE), so it shows in that customer's orders on their other devices */
     let owner = cur ? cur.owner : (coll === 'orders' && devOwner) || null;

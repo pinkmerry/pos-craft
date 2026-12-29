@@ -55,7 +55,17 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
-### 0.6.2
+### 0.6.3
+
+- **Rewards you set up:** Shop setup > Shop > Customer app has a **Rewards** switch. A cafe gives a stamp for every drink and a free drink when the card is full (10 drinks by default; you pick the number). A restaurant gives 1 point for every ฿100 of the final bill, after service charge, VAT and discounts (you pick the baht, and how much a point takes off when used). Off hides the Rewards tab, points, stamps and coupons.
+- **Your own home page slides:** Shop setup > Shop > Home page slides. Each of the 3 slides has a title, a line of text and a picture (1200 × 600 px, JPG, PNG or WebP; a bigger picture is made smaller for you).
+- **LINE and the website work as one:** orders placed as a guest move to the customer's LINE account when they sign in with LINE, and the plain shop link opened inside LINE signs in with LINE by itself.
+- **Faster start:** the app asks the server once at start instead of four times in a row, and loads LINE at the same time. Sales, receipts and Close table ask the database for just the orders they need (new database indexes, added for you).
+- **Safer:** the server checks every order a customer phone sends adds up (lines, service charge, VAT, total, points); a customer phone can change only what a customer may change on its order; member points, stamps and coupons can only grow from finished orders; password, table code, pairing and LINE sign-in tries are limited per network; security headers on every page.
+- **Orders are kept:** finished orders are no longer removed after 60 days, so Sales and your tax records keep every order. Old sign-ins and codes are still cleared.
+- **Supabase users:** paste `app/supabase-schema.sql` into the SQL editor again once, to add the two new indexes. Running it twice is safe.
+
+## 0.6.2
 
 - **Restaurant:** when staff tap Close table, every guest phone at that table clears its bill straight away, without a reload. The table screen shows a thank-you card with the receipt, and the next order starts a new bill (with the new code, if the shop uses codes).
 - **Order history on Me** (cafe and restaurant): each customer sees their finished orders on the Me page, with a Receipt button. Pickup orders show one row each; a table visit shows as one row for the whole bill. Nothing is deleted: the orders stay in the database for the shop's Sales tab.
