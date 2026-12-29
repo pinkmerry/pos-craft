@@ -732,6 +732,16 @@ rep2("mybill: () => { if (C.table && C.tableSess) billModal(C.store, C.table, C.
   histbill: (v) => { const [st, n, sess] = String(v).split('|'); billModal(st, +n, sess); },
   histall: () => { C.histAll = true; renderC(); },""")
 
+# ---------- 0.6.2: store and table links that work through LIFF (https://liff.line.me/<id>?s=<store>&t=<table>) ----------
+rep2("""  const go = new URLSearchParams(location.search).get('go');""", """  /* LIFF passes the link's own query in liff.state on the first load, so read both */
+  const lq = location.search + '&' + (new URLSearchParams(location.search).get('liff.state') || '').replace(/^[^?#&]*[?#]?/, '&');
+  const go = new URLSearchParams(lq.replace(/^\\?/, '')).get('go');""")
+rep2("""  let hh = location.hash;
+  if (!/^#s=/i.test(hh)) {""", """  let hh = location.hash;
+  const qs = !/^#s=/i.test(hh) && lq.match(/[?&]s=([a-z0-9-]{1,24})(?:&|$)/i);
+  if (qs && !openStoreLink.q) { openStoreLink.q = true; const qt = lq.match(/[?&]t=(\\d{1,3})(?:&|$)/); hh = '#s=' + qs[1] + (qt ? '&t=' + qt[1] : ''); }
+  if (!/^#s=/i.test(hh)) {""")
+
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')

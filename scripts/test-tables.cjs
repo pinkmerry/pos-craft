@@ -149,6 +149,12 @@ async function order(p, item) {
   await D.evaluateOnNewDocument(() => { addEventListener('DOMContentLoaded', () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); }); });
   await D.goto(BASE + '/#s=' + st + '&t=1', { waitUntil: 'networkidle0' }); await sleep(1500);
   ok(/Table 1/.test(await text(D, '#phone')) && !!(await D.$('[data-f="tcode"]')), 'even if the app\'s address loses #s=..&t=1 after the scan, the guest is still at Table 1');
+  // a LINE (LIFF) table link: https://liff.line.me/<id>?s=<store>&t=<n> reaches the app as ?liff.state=%3Fs%3D..%26t%3D..
+  const F = await device(browser, 'guest F (LIFF link)', { width: 390, height: 844, isMobile: true, hasTouch: true });
+  await F.goto(BASE + '/?liff.state=' + encodeURIComponent('?s=' + st + '&t=5'), { waitUntil: 'networkidle0' }); await sleep(1500);
+  ok(/Table 5/.test(await text(F, '#phone')) && !!(await F.$('[data-f="tcode"]')), 'a LIFF table link (liff.state ?s=..&t=5) opens Table 5 and asks for its code');
+  await F.goto(BASE + '/?again=2&s=' + st + '&t=4', { waitUntil: 'networkidle0' }); await sleep(1500);
+  ok(/Table 4/.test(await text(F, '#phone')), 'after LIFF hands over, the plain ?s=..&t=4 address keeps the guest at Table 4');
   ok((await api('table/join', 'POST', { store: st, table: 99 })).status === 404, 'a table number that does not exist is refused');
   ok(!errors.length, 'no script errors ' + errors.join(' | '));
   await browser.close();

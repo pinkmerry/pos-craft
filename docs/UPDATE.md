@@ -60,6 +60,7 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 - **Restaurant:** when staff tap Close table, every guest phone at that table clears its bill straight away, without a reload. The table screen shows a thank-you card with the receipt, and the next order starts a new bill (with the new code, if the shop uses codes).
 - **Order history on Me** (cafe and restaurant): each customer sees their finished orders on the Me page, with a Receipt button. Pickup orders show one row each; a table visit shows as one row for the whole bill. Nothing is deleted: the orders stay in the database for the shop's Sales tab.
 - The server marks a closed table's orders with the time it was closed.
+- **LINE links:** a LIFF link can carry the branch and table, for example `https://liff.line.me/<your LIFF ID>?s=<branch>&t=4`. It opens that table inside LINE with LINE login, the same as scanning the table poster.
 
 ## 0.6.1 (Dec 29, 2026)
 Fixes from a full click-by-click test as a cafe and as a restaurant:
