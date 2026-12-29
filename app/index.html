@@ -37,8 +37,8 @@ h1,h2,h3,.num,.brand{font-family:Outfit,"IBM Plex Sans Thai",system-ui,sans-seri
 .spane{flex:1;max-width:1100px}
 @media(max-width:999px){.both-btn{display:none}.stage{padding:0}.view-b .spane{display:none}}
 /* phone */
-.phone{width:390px;height:min(820px,calc(100dvh - 90px));min-height:600px;background:#fff;border-radius:34px;border:10px solid #111;position:relative;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.18)}
-@media(max-width:999px){.phone{width:100vw;height:calc(100dvh - 53px);min-height:0;border:0;border-radius:0;box-shadow:none}}
+.phone{width:390px;height:min(820px,calc(100dvh - var(--toph,58px) - 32px));min-height:min(600px,calc(100dvh - var(--toph,58px) - 32px));background:#fff;border-radius:34px;border:10px solid #111;position:relative;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.18)}
+@media(max-width:999px){.phone{width:100vw;height:calc(100dvh - var(--toph,53px));min-height:0;border:0;border-radius:0;box-shadow:none}}
 .chrome{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:#fff;z-index:3}
 .chrome .t{font-weight:700;font-size:15px;flex:1;display:flex;align-items:center;gap:6px;min-width:0}
 .chrome .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -90,7 +90,8 @@ h1,h2,h3,.num,.brand{font-family:Outfit,"IBM Plex Sans Thai",system-ui,sans-seri
 .pf{display:flex;background:var(--bg);border-radius:999px;padding:3px}
 .pf button{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;min-height:32px}
 .pf button.on{background:var(--tea);color:#fff}
-.menuwrap{display:grid;grid-template-columns:84px 1fr;height:100%}
+.menuwrap{display:grid;grid-template-columns:84px minmax(0,1fr);height:100%}
+.screen:has(.menuwrap){display:flex;flex-direction:column;overflow:hidden}.screen:has(.menuwrap)>*{flex:none}.screen:has(.menuwrap)>.menuwrap{flex:1 1 0;min-height:0;height:auto}
 .cats{background:#f1efe9;overflow-y:auto}
 .cats button{display:block;width:100%;padding:14px 6px;font-size:13px;text-align:center;color:var(--mut);border-left:3px solid transparent;min-height:48px}
 .cats button.on{background:#faf9f6;color:var(--ink);font-weight:700;border-left-color:var(--tea)}
@@ -191,8 +192,8 @@ textarea,.inp{width:100%;border:1px solid var(--line);border-radius:10px;padding
 .toast .tb b{display:block}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}.spin{animation:none}}
 /* store pane */
-.spane{background:var(--s-bg);color:var(--s-ink);border-radius:18px;min-height:min(820px,calc(100dvh - 90px));display:flex;flex-direction:column;overflow:hidden}
-@media(max-width:999px){.spane{border-radius:0;min-height:calc(100dvh - 53px)}}
+.spane{background:var(--s-bg);color:var(--s-ink);border-radius:18px;height:calc(100dvh - var(--toph,58px) - 32px);min-height:480px;display:flex;flex-direction:column;overflow:hidden}
+@media(max-width:999px){.spane{border-radius:0;height:calc(100dvh - var(--toph,53px));min-height:0}}
 .shead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--s-line);flex-wrap:wrap}
 .shead .brand{color:#fff;font-size:16px;font-weight:700}
 .shead select{background:var(--s-card);color:var(--s-ink);border:1px solid var(--s-line);border-radius:8px;padding:6px 8px;font-size:14px}
@@ -200,7 +201,7 @@ textarea,.inp{width:100%;border:1px solid var(--line);border-radius:10px;padding
 .stabs button{flex:none;padding:8px 14px;border-radius:10px;color:var(--s-mut);font-weight:600;font-size:14px;min-height:40px}
 .stabs button.on{background:var(--s-card);color:#fff}
 .stabs .badge{background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:0 6px;margin-left:5px}
-.sbody{flex:1;overflow:auto;padding:12px}
+.sbody{flex:1;min-height:0;overflow:auto;padding:12px}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
 .col h4{margin:2px 2px 8px;font-size:13px;color:var(--s-mut);text-transform:none;display:flex;justify-content:space-between}
@@ -495,6 +496,7 @@ span.lvl{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px
 @media(max-width:999px){.tvhost.big{height:auto}.tvhost.big::before{content:"";display:block;padding-top:56.25%}}
 .kiosk .top,.kiosk .tbar{display:none}
 .kiosk .stage{padding:0}
+.kiosk .spane{height:100dvh;border-radius:0}
 .kiosk .tvhost.big{position:fixed;top:0;left:0;right:0;bottom:0;height:auto;border-radius:0;z-index:60;background:#000}
 .kiosk .tvhost.big::before{display:none}
 .tvexit{display:none;position:fixed;top:10px;right:10px;z-index:61;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:6px 14px;font-size:13px;opacity:.35}
@@ -1569,7 +1571,7 @@ function homeHTML() {
   return `<div class="bancar"><div class="bantrack" style="transform:translateX(-${C.ban * 100}%)">${BANNERS.map((b) => `<button class="banslide" style="background:${b.bg}" data-a="${b.a}" data-v="${b.v}"><span class="hi">${name ? 'Hi, ' + esc(name) : 'Welcome to ' + esc(SHOPNAME())}</span><b>${esc(b.t)}</b><span>${esc(b.s)}</span></button>`).join('')}</div><div class="dots">${BANNERS.map((_, i) => `<i class="${i === C.ban ? 'on' : ''}"></i>`).join('')}</div></div>
   <div class="lift">
     ${live1 ? `<button class="card livecard" data-a="open" data-v="${esc(live1.id)}"><span class="n">${esc(live1.no)}</span><span style="flex:1"><b>${esc(statusName(live1))}</b><span class="small">${esc(store(live1.store).name)} · tap for live status</span></span><span class="linkbtn">View ›</span></button>` : ''}
-    <div class="card storecard"><span style="color:var(--tea)">${ICON.pin}</span><div style="flex:1"><div class="nm">${esc(s.name)} <span class="small">${d != null ? esc(fmtKm(d)) : ''}</span></div><div class="pickwhy ${autoPicked() ? 'auto' : ''}">${C.scanned ? 'Scanned at this store' : autoPicked() ? (loc ? 'Nearest open store · picked for you' : 'Suggested store · turn on location for the nearest') : 'Your pick'}${!autoPicked() && !C.scanned && s.id !== nearestOpen() ? ` · <button class="linkbtn" data-a="usenearest">Use nearest</button>` : ''}</div><div class="small">${esc(openLine(s))}</div><div style="margin-top:4px">${!open ? '<span class="busy hi">Closed now · you can pre-order</span>' : (() => { const bl = busyLevel(s); return `<span class="lvl ${bl.k}">${esc(bl.t)}</span>`; })()}</div></div><button class="linkbtn" data-a="go" data-v="stores">Change</button></div>
+    <div class="card storecard"><span style="color:var(--tea)">${ICON.pin}</span><div style="flex:1"><div class="nm">${esc(s.name)} <span class="small">${d != null && !C.scanned ? esc(fmtKm(d)) : ''}</span></div><div class="pickwhy ${autoPicked() ? 'auto' : ''}">${C.scanned ? 'Scanned at this store' : autoPicked() ? (loc ? 'Nearest open store · picked for you' : 'Suggested store · turn on location for the nearest') : 'Your pick'}${!autoPicked() && !C.scanned && s.id !== nearestOpen() ? ` · <button class="linkbtn" data-a="usenearest">Use nearest</button>` : ''}</div><div class="small">${esc(openLine(s))}</div><div style="margin-top:4px">${!open ? '<span class="busy hi">Closed now · you can pre-order</span>' : (() => { const bl = busyLevel(s); return `<span class="lvl ${bl.k}">${esc(bl.t)}</span>`; })()}</div></div><button class="linkbtn" data-a="go" data-v="stores">Change</button></div>
     ${!loc ? `<button class="card locask" data-a="sheet" data-v="loc"><b>Find the nearest store</b><span class="small">Allow location to sort stores by distance</span></button>` : ''}
     <div class="bigchoice"><button data-a="start" data-v="pickup">${ICON.bag}<b>Pickup</b><span class="small">Order ahead, skip the line</span></button>${REAL ? '' : `<button data-a="start" data-v="delivery">${ICON.scooter}<b>Delivery</b><span class="small">From ${baht(15)} within 5 km</span></button>`}</div>
     <div class="quick"><button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button><button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button><button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button></div>
@@ -3318,5 +3320,6 @@ window.__poscraft = { STORES, isOpen, slotList, hm, today, staleOpen, saveCart, 
 /* Start without internet once opened: the page is kept on the device. */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
+<script>(function(){var t=document.querySelector('.top');if(!t||!window.ResizeObserver)return;var set=function(){document.documentElement.style.setProperty('--toph',t.offsetHeight+'px')};new ResizeObserver(set).observe(t);set()})();</script>
 </body>
 </html>

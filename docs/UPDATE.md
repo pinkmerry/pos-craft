@@ -55,6 +55,12 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.3.6 (Dec 29, 2026)
+- Store screen: the orders, kitchen and every other tab scroll with the mouse wheel or a finger anywhere on them.
+- Phones: the top bar wraps onto two rows, so the shop name and every button show in full. Customers' phones show only the shop.
+- The drink menu's last drinks are no longer hidden under the tab bar. Pickup fills the whole row on the home screen.
+- Checked on 10 screen sizes, from a small 320 px phone to a 1920 px screen (scripts/test-layout.cjs).
+
 ### 0.3.5 (Dec 29, 2026)
 - Shop setup > LINE: **Put the menu on LINE** sets your rich menu for you, and replaces an old menu that another app or chatbot made. See docs/LINE.md, Part 3.
 

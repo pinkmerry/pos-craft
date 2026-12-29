@@ -122,7 +122,14 @@
       + 'html.pc-guest .top .seg,html.pc-guest .top .iconbtn,html.pc-guest [data-a="auto"]{display:none}'
       /* a real shop: no demo labels, demo switches or sample-order buttons */
       + 'html.pc-real .tvdemo,html.pc-real .chswitch,html.pc-real [data-a="seed"],html.pc-real [data-a="auto"],html.pc-real .top [data-a="about"]{display:none}'
-      + 'html.pc-real .pc-realbar .t{font-size:14px;font-weight:600}';
+      + 'html.pc-real .pc-realbar .t{font-size:14px;font-weight:600}'
+      /* a real shop has pickup only, so the Pickup button takes the whole row */
+      + 'html.pc-real .bigchoice{grid-template-columns:minmax(0,1fr)}'
+      /* narrow screens: the shop name and Shop setup on the first row, the view buttons on a full row under them */
+      + '.top .brand{min-width:0;overflow:hidden;text-overflow:ellipsis}'
+      + '@media(max-width:760px){.top{flex-wrap:wrap;row-gap:6px}.top .brand{flex:1 1 0}.top .seg{order:3;flex:1 1 100%;margin-left:0}.top .seg button{flex:1 1 0;min-width:0;padding:7px 4px}}'
+      /* a customer's phone shows only the shop; staff open Shop setup from its own address */
+      + '@media(max-width:999px){html.pc-guest .pc-shop{display:none}}';
     document.documentElement.classList.toggle('pc-real', !!M.shared);   /* on <html>: the app sets <body>'s class itself */
     document.head.appendChild(css);
     for (const old of document.querySelectorAll('script[type="text/x-poscraft"]')) {

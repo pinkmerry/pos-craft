@@ -204,6 +204,19 @@ rep2("  cancel: (v) => { const o = S.orders[v];", "  markpaid: (v) => { const o 
 rep2('<button class="card wallet" data-a="go" data-v="wallet">', '${LIVEPAY ? \'\' : `<button class="card wallet" data-a="go" data-v="wallet">')
 rep2('<span class="linkbtn">Top up ›</span></button>', '<span class="linkbtn">Top up ›</span></button>`}')
 rep2("col(['paid'], 'New · paid')", "col(['paid'], LIVEPAY ? 'New' : 'New · paid')")
+# the store screen is a fixed-height panel that scrolls inside, so the mouse wheel and a finger scroll the orders
+# wherever they are (before, the panel grew and the page only scrolled from the edges)
+# heights follow the real height of the top bar (--toph, kept up to date below), so nothing hides under it when it wraps
+rep2("min-height:min(820px,calc(100dvh - 90px));display:flex;flex-direction:column;overflow:hidden}", "height:calc(100dvh - var(--toph,58px) - 32px);min-height:480px;display:flex;flex-direction:column;overflow:hidden}")
+rep2("@media(max-width:999px){.spane{border-radius:0;min-height:calc(100dvh - 53px)}}", "@media(max-width:999px){.spane{border-radius:0;height:calc(100dvh - var(--toph,53px));min-height:0}}")
+rep2(".phone{width:390px;height:min(820px,calc(100dvh - 90px));min-height:600px;", ".phone{width:390px;height:min(820px,calc(100dvh - var(--toph,58px) - 32px));min-height:min(600px,calc(100dvh - var(--toph,58px) - 32px));")
+rep2("@media(max-width:999px){.phone{width:100vw;height:calc(100dvh - 53px);", "@media(max-width:999px){.phone{width:100vw;height:calc(100dvh - var(--toph,53px));")
+rep2("</body>", "<script>(function(){var t=document.querySelector('.top');if(!t||!window.ResizeObserver)return;var set=function(){document.documentElement.style.setProperty('--toph',t.offsetHeight+'px')};new ResizeObserver(set).observe(t);set()})();</script>\n</body>")
+rep2(".sbody{flex:1;overflow:auto;padding:12px}", ".sbody{flex:1;min-height:0;overflow:auto;padding:12px}")
+rep2(".kiosk .stage{padding:0}", ".kiosk .stage{padding:0}\n.kiosk .spane{height:100dvh;border-radius:0}")
+rep2("<span class=\"small\">${d != null ? esc(fmtKm(d)) : ''}</span>", "<span class=\"small\">${d != null && !C.scanned ? esc(fmtKm(d)) : ''}</span>")
+# the drink menu fills the space under its header, so the last drinks are not hidden under the tab bar
+rep2(".menuwrap{display:grid;grid-template-columns:84px 1fr;height:100%}", ".menuwrap{display:grid;grid-template-columns:84px minmax(0,1fr);height:100%}\n.screen:has(.menuwrap){display:flex;flex-direction:column;overflow:hidden}.screen:has(.menuwrap)>*{flex:none}.screen:has(.menuwrap)>.menuwrap{flex:1 1 0;min-height:0;height:auto}")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')

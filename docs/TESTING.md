@@ -42,3 +42,7 @@ customer and makes the rich menu picture.
 - AWS, Alibaba Cloud and Google Cloud: the guides use the tested Docker image, but no cloud account was used.
 - Real iPhones, iPads, Android tablets, the LINE in-app browser and a TV browser (the live Cloudflare test shop is checked by hand).
 - Docker, Supabase, Netlify and Vercel rows are from v0.2; v0.3 changed only the shared server file and the app.
+
+## Layout on every screen size
+
+`node scripts/test-layout.cjs http://127.0.0.1:8787` (after `test-install.cjs` set up the shop) opens every customer screen, every store tab, the order screen, Shop setup and the QR posters at 10 sizes, from a 320 px phone to a 1920 px screen. It checks that nothing is wider than the screen, no button text is cut off, the middle of each long screen scrolls, and its bottom can be reached.
