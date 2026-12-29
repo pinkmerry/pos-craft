@@ -34,7 +34,7 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.6.1';
+export const VERSION = '0.6.2';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -375,7 +375,12 @@ export async function handle(req, env, store, opts = {}) {
     const shop = (await store.get('shop/info'))?.data;
     const st = String(body && body.store || ''), n = Math.floor(+(body && body.table));
     if (!shop || shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
-    const t = newTable(n), k = tableKey(st, n);
+    const t = newTable(n), k = tableKey(st, n), was = await tableDoc(store, st, n);
+    /* the bill's orders are marked closed, so the guests' phones clear the table and keep them only as history */
+    for (const r of await store.list('orders')) {
+      const o = r.data;
+      if (o && o.store === st && +o.table === n && o.tableSess === was.session && !o.tableClosed) await store.put({ path: r.path, coll: 'orders', id: r.id, data: { ...o, tableClosed: Date.now() }, owner: r.owner });
+    }
     await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
     return json({ ok: true, ...t });
   }

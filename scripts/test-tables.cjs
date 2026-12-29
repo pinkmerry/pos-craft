@@ -121,6 +121,11 @@ async function order(p, item) {
   const after = (await api('tables?store=' + st, 'GET', null, tok)).json[2];
   ok(after.session !== oA.tableSess && after.code !== code3, 'after Close table, table 3 has a new bill and a new code (' + after.code + ')');
   ok(await until(() => owner.evaluate((id) => __poscraft.S.orders[id] && __poscraft.S.orders[id].unpaid === false, oA.id)), 'closing marked the table\'s orders paid');
+  ok(await until(() => A.evaluate(() => !__poscraft.C.tableSess && /closed and paid/.test(document.querySelector('#phone').innerText))), 'without a reload, guest A\'s table screen clears to a thank-you card');
+  ok(await A.evaluate(() => !/A0\d\d · you/.test(document.querySelector('#phone').innerText)), 'the closed bill\'s orders are gone from guest A\'s table screen');
+  await tap(A, '.tabbar [data-a="go"][data-v="me"]'); await sleep(600);
+  const meA = await text(A, '#phone');
+  ok(/Order history/.test(meA) && /Table 3 · \d order/.test(meA) && /paid/.test(meA), 'guest A\'s Me page lists the closed table 3 bill under Order history');
   // 8. the old session can no longer order; guest A must ask for the new code
   const stale = await A.evaluate(async (o) => { const id = 'x' + Date.now(); const r = await fetch('api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { ...o, id, no: 'A099', createdAt: Date.now() } }) }); return r.status; }, oA);
   ok(stale === 409, 'an order on the closed bill is refused (' + stale + ')');

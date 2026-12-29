@@ -683,6 +683,55 @@ rep2("el.dataset.a === 'cancelpay' || el.dataset.a === 'me-cancel';", "el.datase
 rep2("  for (const m of Object.values(over)) if (m && m.id && !BASE_MENU.some((b) => b.id === m.id)) merged.push(m);", "  const kindOf = (m) => m.kind || (m.dish || m.glass || R_CATS.some((c) => c.id === m.cat) ? 'restaurant' : 'cafe');\n  for (const m of Object.values(over)) if (m && m.id && /^x-/.test(m.id) && kindOf(m) === (TABLES ? 'restaurant' : 'cafe') && !BASE_MENU.some((b) => b.id === m.id)) merged.push(m);")
 rep2("    if (TABLES) { m.glass = m.cat === 'drink';", "    m.kind = TABLES ? 'restaurant' : 'cafe';\n    if (TABLES) { m.glass = m.cat === 'drink';")
 rep2("  if (m.dish) return plateSVG(m);", "  if (m.dish) return plateSVG(m);\n  if (TABLES && !m.glass && m.cat !== 'drink') return plateSVG({ ...m, c: m.c && m.c !== '#e8d5b0' ? m.c : '#d98b3a', t: m.t && m.t !== '#fffaf0' ? m.t : '#f6e3c8' });")
+# ---------- 0.6.2: a closed table clears from the guest's phone; Order history on Me ----------
+rep2("if (o.unpaid || o.status !== 'done') putOrder({ ...o,", "if (o.unpaid || o.status !== 'done' || !o.tableClosed) putOrder({ ...o, tableClosed: o.tableClosed || Date.now(),")
+rep2("const myTableOrders = () =>", r"""/* staff closed the table: the bill's orders come back marked closed. The guest's table screen clears, a thank-you card
+   points to the receipt, and the orders stay on Me under Order history. */
+function tableEndCheck() {
+  if (!TABLES || !C.table || !C.tableSess) return;
+  const os = tableBill(C.store, C.table, C.tableSess);
+  if (!os.length || !os.some((o) => o.tableClosed)) return;
+  C.lastBill = { store: C.store, table: C.table, sess: C.tableSess, n: os.length, total: os.reduce((a, o) => a + o.total, 0), at: Date.now() };
+  lsSet('pc-lastbill', C.lastBill);
+  C.tableSess = null; C.tableSaved = null; lsSet('pc-table', null);
+  if (['order', 'orders', 'table'].includes(C.screen)) C.screen = 'table';
+  const t = C.table; setTimeout(() => { pushNote(TL(t) + ': thank you', 'The table is closed and paid. Your receipt and orders are on Me, under Order history.'); if (!TCODE) tableJoin(); }, 0);
+}
+const lastBillOf = () => { const b = C.lastBill || (C.lastBill = lsGet('pc-lastbill', null)); return b && b.store === C.store && b.table === C.table && Date.now() - b.at < 3 * 3600e3 ? b : null; };
+function lastBillCardHTML() {
+  const b = lastBillOf(); if (!b) return '';
+  return `<div class="card"><b>Thank you! Your visit is closed and paid</b><div class="small">${esc(TL(b.table))} · ${b.n} order${b.n > 1 ? 's' : ''} · ${baht(b.total)} · ${hm(b.at)}. The receipt and all your orders stay on Me, under Order history.</div><div class="actsrow" style="margin-top:8px"><button class="btn ghost" data-a="lastbill">Receipt</button><button class="btn ghost" data-a="go" data-v="me">Order history</button></div></div>`;
+}
+/* the customer's own finished orders: pickups, cancelled orders and closed table bills (one row per bill) */
+function orderHistHTML() {
+  const openBill = (o) => TABLES && C.tableSess && o.table === C.table && o.store === C.store && o.tableSess === C.tableSess && !o.tableClosed;
+  const mine = Object.values(S.orders).filter((o) => o.customer === ME && !isLive(o) && !openBill(o)).sort((a, b) => b.createdAt - a.createdAt);
+  const rows = [], seen = {};
+  for (const o of mine) {
+    if (o.table && o.tableSess && o.status !== 'cancelled') {
+      const k = o.store + '|' + o.table + '|' + o.tableSess; if (seen[k]) continue; seen[k] = 1;
+      const all = Object.values(S.orders).filter((x) => x.store === o.store && x.table === o.table && x.tableSess === o.tableSess && x.status !== 'cancelled');
+      const due = all.some((x) => x.unpaid);
+      rows.push(`<div class="line" style="align-items:center;gap:8px"><button class="linkbtn" style="flex:1;text-align:left;color:inherit" data-a="histbill" data-v="${esc(k)}"><b style="font-size:14px">${esc(TL(o.table))} · ${all.length} order${all.length > 1 ? 's' : ''}</b><div class="small">${dayLabel(o.createdAt)} ${hm(o.createdAt)} · ${baht(all.reduce((a, x) => a + x.total, 0))} · ${due ? 'not paid' : 'paid'}</div></button><button class="linkbtn" data-a="histbill" data-v="${esc(k)}">Receipt</button></div>`);
+    } else {
+      rows.push(`<div class="line" style="align-items:center;gap:8px"><button class="linkbtn" style="flex:1;text-align:left;color:inherit" data-a="open" data-v="${esc(o.id)}"><b style="font-size:14px">${esc(o.no)} · ${esc(o.items.map((l) => l.name).join(', '))}</b><div class="small">${dayLabel(o.createdAt)} ${hm(o.createdAt)} · ${baht(o.total)} · ${o.status === 'cancelled' ? 'cancelled' : o.unpaid ? 'not paid' : o.table ? 'paid' : 'picked up'}</div></button>${o.status === 'cancelled' ? '' : `<button class="linkbtn" data-a="receipt" data-v="${esc(o.id)}">Receipt</button>`}</div>`);
+    }
+  }
+  const n = C.histAll ? rows.length : 6;
+  return `<div class="card list"><h4 style="margin:0 0 4px">Order history</h4>${rows.length ? rows.slice(0, n).join('') + (rows.length > n ? `<button class="line" data-a="histall" style="width:100%"><span>Show all ${rows.length}</span><span>›</span></button>` : '') : `<p class="small" style="margin:4px 0">Your finished orders show here, with their receipts.</p>`}</div>`;
+}
+const myTableOrders = () =>""")
+rep2("const sc = C.screen, wy = winY();", "tableEndCheck(); const sc = C.screen, wy = winY();")
+rep2("""  <div class="ck mytab">""", """  <div class="ck mytab">${os.length ? '' : lastBillCardHTML()}""")
+rep2("""${!C.tableSess ? `<div class="warn">Type your table code to see this table's bill.</div><button class="btn block" data-a="sheet" data-v="tablecode">Type the table code</button>` : !os.length ?""",
+     """${!C.tableSess ? (TCODE ? `<div class="warn">${lastBillOf() ? 'To order again, type the new table code from your server.' : "Type your table code to see this table's bill."}</div><button class="btn block" data-a="sheet" data-v="tablecode">Type the table code</button>` : `<button class="btn block" data-a="go" data-v="menu">${lastBillOf() ? 'Order again' : 'See the menu'}</button>`) : !os.length ?""")
+rep2("""<button class="btn" data-a="sheet" data-v="login">Log in</button></div></div>`;""", """<button class="btn" data-a="sheet" data-v="login">Log in</button></div>${orderHistHTML()}</div>`;""")
+rep2("""${LIVEPAY ? '' : `<button class="card wallet\"""", """${orderHistHTML()}${LIVEPAY ? '' : `<button class="card wallet\"""")
+rep2("mybill: () => { if (C.table && C.tableSess) billModal(C.store, C.table, C.tableSess); },", """mybill: () => { if (C.table && C.tableSess) billModal(C.store, C.table, C.tableSess); },
+  lastbill: () => { const b = lastBillOf(); if (b) billModal(b.store, b.table, b.sess); },
+  histbill: (v) => { const [st, n, sess] = String(v).split('|'); billModal(st, +n, sess); },
+  histall: () => { C.histAll = true; renderC(); },""")
+
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')

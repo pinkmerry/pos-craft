@@ -55,7 +55,13 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
-### 0.6.1 (Dec 29, 2026)
+### 0.6.2
+
+- **Restaurant:** when staff tap Close table, every guest phone at that table clears its bill straight away, without a reload. The table screen shows a thank-you card with the receipt, and the next order starts a new bill (with the new code, if the shop uses codes).
+- **Order history on Me** (cafe and restaurant): each customer sees their finished orders on the Me page, with a Receipt button. Pickup orders show one row each; a table visit shows as one row for the whole bill. Nothing is deleted: the orders stay in the database for the shop's Sales tab.
+- The server marks a closed table's orders with the time it was closed.
+
+## 0.6.1 (Dec 29, 2026)
 Fixes from a full click-by-click test as a cafe and as a restaurant:
 - **Counter PromptPay** now shows the customer a QR for the total, and only counts as paid when staff tap *Paid · slip
   checked*.

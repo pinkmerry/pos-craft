@@ -103,6 +103,13 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
     for (let i = 0; i < 4; i++) { const lab = await owner.evaluate((id) => { const b = document.querySelector('[data-a="adv"][data-v="' + id + '"]'); return b ? b.textContent : null; }, due.id); if (!lab) break; if (/picked up/i.test(lab)) { ok(/^Paid ฿/.test(lab), 'an unpaid order\'s last button says Paid ฿… · picked up (' + lab + ')'); } await owner.evaluate((id) => document.querySelector('[data-a="adv"][data-v="' + id + '"]').click(), due.id); await sleep(900); }
     const d2 = await owner.evaluate((id) => window.__poscraft.S.orders[id], due.id);
     ok(d2.status === 'done' && !d2.unpaid, 'handing it over marks it paid too');
+    // after pickup the customer's live order clears from Home and In progress, and it stays on Me under Order history
+    await until(() => cust.evaluate((id) => { const o = window.__poscraft.S.orders[id]; return o && o.status === 'done'; }, due.id));
+    await cust.evaluate(() => { const b = document.querySelector('.tabbar [data-a="go"][data-v="home"],.tabbar [data-a="tab"][data-v="home"]'); if (b) b.click(); }); await sleep(600);
+    ok(await cust.evaluate((no) => !Array.from(document.querySelectorAll('#phone .livecard')).some((e) => e.innerText.includes(no)), due.no), 'after pickup, ' + due.no + ' is gone from the customer\'s Home live card');
+    await cust.evaluate(() => document.querySelector('.tabbar [data-a="go"][data-v="me"]').click()); await sleep(600);
+    const meC = await text(cust, '#phone');
+    ok(/Order history/.test(meC) && new RegExp(due.no + ' · [\\s\\S]*picked up').test(meC) && /Receipt/.test(meC), 'the customer\'s Me page lists ' + due.no + ' as picked up, with a Receipt button');
   }
   // 6. the sales dashboard
   await stab(owner, 'sales'); await sleep(2000);
