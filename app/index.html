@@ -495,7 +495,7 @@ span.lvl{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px
 .tvhost.big{height:calc(100vh - 130px);height:calc(100dvh - 130px);min-height:260px}
 @media(max-width:999px){.tvhost.big{height:auto}.tvhost.big::before{content:"";display:block;padding-top:56.25%}}
 .kiosk .top,.kiosk .tbar{display:none}
-.kiosk .stage{padding:0}
+.kiosk .stage{padding:0}\n.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.tcard{background:var(--s-card);border:1px solid var(--s-line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.tcard.busy{border-color:#e0a63a}.tcard .h{display:flex;justify-content:space-between;align-items:baseline}.tcard .h b{font-size:18px}.tcard .tc b{font-size:20px;letter-spacing:3px}.tcard .sbtn.warnb{background:#b4452f;color:#fff}
 .kiosk .spane{height:100dvh;border-radius:0}
 .kiosk .tvhost.big{position:fixed;top:0;left:0;right:0;bottom:0;height:auto;border-radius:0;z-index:60;background:#000}
 .kiosk .tvhost.big::before{display:none}
@@ -805,6 +805,54 @@ const SHOPNAME = () => (REAL && PosCraftDB.shop && PosCraftDB.shop.name) || 'POS
 const SHOPLINK = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 const TESTPAY = !REAL || !(PosCraftDB.shop && PosCraftDB.shop.testPay === false);
 const LIVEPAY = REAL && !TESTPAY;
+const TABLES = REAL && !!(PosCraftDB.shop && PosCraftDB.shop.kind === 'restaurant');
+const TABLEN = TABLES ? Math.max(1, +PosCraftDB.shop.tables || 0) : 0;
+const TCODE = TABLES && PosCraftDB.shop.tableCode !== false;
+async function tableJoin(code) {
+  if (!C.table) return false;
+  const r = await PosCraftDB.call('table/join', { method: 'POST', body: { store: C.store, table: C.table, code: code || (C.tableSaved && C.tableSaved.code) || '' } }).catch(() => null);
+  if (r && r.ok) {
+    const changed = C.tableSess && C.tableSess !== r.json.session;
+    C.tableSess = r.json.session; C.tableSaved = { store: C.store, table: C.table, sess: C.tableSess, code: code || (C.tableSaved && C.tableSaved.code) || '', at: Date.now() };
+    lsSet('pc-table', C.tableSaved); C.tcode = ''; C.terr = '';
+    if (C.sheet && C.sheet.type === 'tablecode') C.sheet = null;
+    if (changed) pushNote('Table ' + C.table + ': new bill', 'The table was closed after the last guests paid, so your orders start a new bill.');
+    renderC(); return !changed;
+  }
+  C.tableSess = null;
+  if (r && r.json && r.json.needCode) { C.terr = code ? r.json.error : ''; C.sheet = { type: 'tablecode' }; renderC(); return false; }
+  pushNote('Table ' + C.table, (r && r.json && r.json.error) || 'Could not reach the shop. Check the internet and try again.'); renderC(); return false;
+}
+function tableCodeSheetHTML() {
+  return sheetBox('Table ' + C.table, `<p class="small">Welcome to ${esc(SHOPNAME())}. Type the 4-digit table code your server gave you, so your order comes to table ${C.table}.</p>
+  <input class="inp" data-f="tcode" inputmode="numeric" maxlength="4" value="${esc(C.tcode || '')}" placeholder="0000" aria-label="Table code" style="font-size:28px;letter-spacing:10px;text-align:center">
+  ${C.terr ? `<p class="small" style="color:var(--red)">${esc(C.terr)}</p>` : ''}`, `<button class="btn block" data-a="tablejoin">Start ordering</button>`);
+}
+const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && o.tableSess === sess && o.status !== 'cancelled');
+async function loadTables(force) {
+  if (!TABLES || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
+  ST.tablesBusy = true; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
+  if (r && r.ok) { ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables') render(true); }
+}
+function tablesHTML() {
+  loadTables();
+  const list = ST.tables || [];
+  if (!list.length) return '<div class="empty">Loading tables…</div>';
+  return `<p class="smut" style="margin-top:0">Every order at a table goes on its bill. When the guests have paid, tap <b>Close table</b>: the bill ends and the next guests who scan start a new one${TCODE ? ' with a new code' : ''}. Print the table QR codes from Shop setup &gt; Table and store QR posters.</p>
+  <div class="tgrid">${list.map((t) => { const os = tableBill(ST.store, t.table, t.session), tot = os.reduce((a, o) => a + o.total, 0), due = os.filter((o) => o.unpaid).reduce((a, o) => a + o.total, 0), cooking = os.filter((o) => ['paid', 'making', 'ready'].includes(o.status)).length;
+    return `<div class="tcard ${os.length ? 'busy' : ''}"><div class="h"><b>Table ${t.table}</b><span class="smut">${os.length ? os.length + ' order(s)' : 'Free'}</span></div>
+    ${TCODE ? `<div class="tc">Code <b>${esc(t.code)}</b></div>` : ''}
+    ${os.length ? `<div class="smut">Bill ${baht(tot)}${due ? ` · <b style="color:var(--amber,#e0a63a)">to pay ${baht(due)}</b>` : ' · paid'}${cooking ? ' · ' + cooking + ' in the kitchen' : ''}</div>` : '<div class="smut">No orders yet</div>'}
+    <button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? (due ? 'Tap again: mark paid and close' : 'Tap again to close') : 'Close table'}</button></div>`; }).join('')}</div>`;
+}
+async function closeTable(n) {
+  n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 5000); return; }
+  ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
+  for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid) putOrder({ ...o, unpaid: false, paidAt: Date.now() });
+  const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
+  if (r && r.ok) ST.tables = ST.tables.map((x) => x.table === n ? r.json : x);
+  render(true);
+}
 const PPID = (REAL && PosCraftDB.shop && PosCraftDB.shop.promptpay) || '';
 /* Thai QR (PromptPay) payload with the amount, so any Thai bank app fills in the shop and the price */
 function promptPayPayload(id, amount) {
@@ -1302,7 +1350,7 @@ function optText(l) {
 function statusName(o) {
   const d = o.fulfil === 'delivery';
   if (o.status === 'ready' && d) return o.rider ? 'Rider on the way to store' : 'Finding a rider';
-  return { paid: 'Order received', making: 'Making', ready: o.locker ? 'In locker ' + (o.lockerNo || '') : 'Ready for pickup', delivering: 'On the way', done: d ? 'Delivered' : 'Picked up', cancelled: 'Refunded' }[o.status];
+  return { paid: 'Order received', making: 'Making', ready: o.table ? 'On its way to table ' + o.table : o.locker ? 'In locker ' + (o.lockerNo || '') : 'Ready for pickup', delivering: 'On the way', done: d ? 'Delivered' : o.table ? 'Served' : 'Picked up', cancelled: 'Refunded' }[o.status];
 }
 
 /* ---------- orders: every change to an order goes through here ----------
@@ -1464,7 +1512,7 @@ function receiptModal(o) {
   const vat = o.total * 7 / 107;
   const pay = { cash: 'Cash', promptpay: 'PromptPay', card: 'Visa 4242', linepay: 'LINE Pay', wallet: 'Shop Wallet' }[o.pay] || o.pay;
   const r = (a, b, bold) => `<div style="display:flex;justify-content:space-between">${bold ? `<b>${a}</b><b>${b}</b>` : `<span>${a}</span><span>${b}</span>`}</div>`;
-  $('#modal').innerHTML = `<div class="modal" data-a="closemodal"><div class="mbox" data-stop="1"><button class="close" data-a="closemodal" aria-label="Close">✕</button><h3 style="margin:0 0 10px">Receipt · ${esc(o.no)}</h3><div class="receipt"><div class="c"><b>${esc(SHOPNAME())}</b><br>${esc(store(o.store).name)} branch<br>Tax ID 0-1055-xxxxx-xx-x<br>POS ID E05xxxxxxxxxx<br><b>ใบกำกับภาษีอย่างย่อ / TAX INV (ABB)</b></div><hr>No. ${esc(store(o.store).id.toUpperCase())}-${esc(o.no)}-${new Date(o.createdAt).toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'Asia/Bangkok' })} · ${bkDate(o.createdAt)} ${hm(o.createdAt)}<hr>${o.items.map((l) => r(`${l.qty} ${esc(l.name)}`, (l.unit * l.qty).toFixed(2)) + (optText(l) ? `<div style="font-size:11px;color:#666">${esc(optText(l))}</div>` : '')).join('')}${o.fee ? r('Delivery', o.fee.toFixed(2)) : ''}${o.discount ? r('Coupon', '-' + o.discount.toFixed(2)) : ''}${o.ptsVal ? r('Points', '-' + o.ptsVal.toFixed(2)) : ''}<hr>${r('TOTAL', o.total.toFixed(2), true)}${r('VAT 7% included', vat.toFixed(2))}${r(esc(pay), o.total.toFixed(2))}${o.memberId ? r('Points earned', '+' + o.ptsEarn) : ''}<hr><div class="c">Pickup number <b style="font-size:20px">${esc(o.no)}</b><br>Thank you · ขอบคุณค่ะ</div></div><p style="font-size:12.5px;color:#666">Sample receipt. Tax ID and POS ID are placeholders; the real POS ID comes from the Revenue Department approval.</p></div></div>`;
+  $('#modal').innerHTML = `<div class="modal" data-a="closemodal"><div class="mbox" data-stop="1"><button class="close" data-a="closemodal" aria-label="Close">✕</button><h3 style="margin:0 0 10px">Receipt · ${esc(o.no)}</h3><div class="receipt"><div class="c"><b>${esc(SHOPNAME())}</b><br>${esc(store(o.store).name)} branch<br>Tax ID 0-1055-xxxxx-xx-x<br>POS ID E05xxxxxxxxxx<br><b>ใบกำกับภาษีอย่างย่อ / TAX INV (ABB)</b></div><hr>No. ${esc(store(o.store).id.toUpperCase())}-${esc(o.no)}-${new Date(o.createdAt).toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'Asia/Bangkok' })} · ${bkDate(o.createdAt)} ${hm(o.createdAt)}<hr>${o.items.map((l) => r(`${l.qty} ${esc(l.name)}`, (l.unit * l.qty).toFixed(2)) + (optText(l) ? `<div style="font-size:11px;color:#666">${esc(optText(l))}</div>` : '')).join('')}${o.fee ? r('Delivery', o.fee.toFixed(2)) : ''}${o.discount ? r('Coupon', '-' + o.discount.toFixed(2)) : ''}${o.ptsVal ? r('Points', '-' + o.ptsVal.toFixed(2)) : ''}<hr>${r('TOTAL', o.total.toFixed(2), true)}${r('VAT 7% included', vat.toFixed(2))}${r(esc(pay), o.total.toFixed(2))}${o.memberId ? r('Points earned', '+' + o.ptsEarn) : ''}<hr><div class="c">${o.table ? 'Table ' + o.table + ' · order' : 'Pickup number'} <b style="font-size:20px">${esc(o.no)}</b><br>Thank you · ขอบคุณค่ะ</div></div><p style="font-size:12.5px;color:#666">Sample receipt. Tax ID and POS ID are placeholders; the real POS ID comes from the Revenue Department approval.</p></div></div>`;
 }
 function aboutModal() {
   $('#modal').innerHTML = `<div class="modal" data-a="closemodal"><div class="mbox about" data-stop="1"><button class="close" data-a="closemodal" aria-label="Close">✕</button><h3>About this demo</h3>
@@ -1703,6 +1751,7 @@ function checkoutHTML() {
   const paused = S.cfg.paused[s.id];
   const myCups = cartCups(C.cart);
   if (!open && C.day === 0 && C.slot === 'asap') { const sl0 = slotList(s.id, 0); if (!sl0.length) C.day = 1; }
+  if (TABLES && C.table) { C.day = 0; C.slot = 'asap'; }
   const sl = slotList(s.id, C.day);
   const asapOk0 = open && C.day === 0;
   if ((C.slot === 'asap' && !asapOk0) || (C.slot !== 'asap' && !sl.some((x) => x.t === C.slot && x.left >= myCups))) C.slot = asapOk0 ? 'asap' : (sl.find((x) => x.left >= Math.max(myCups, 1))?.t ?? 'asap');
@@ -1720,7 +1769,7 @@ function checkoutHTML() {
   if (C.slot === 'asap' && !open) blockers.push('The store is closed now. Pick a pre-order time.');
   const pm = (id, name, sub, col, lbl, dis) => `<button class="radio ${C.pay === id ? 'on' : ''}" data-a="pay" data-v="${id}" ${dis ? 'disabled' : ''}><span class="r"></span><span class="pm" style="background:${col}">${lbl}</span><span style="flex:1"><b>${name}</b><div class="small">${sub}</div></span></button>`;
   const asapOk = open && C.day === 0;
-  const when = C.fulfil === 'pickup'
+  const when = TABLES && C.table ? `<div class="card"><h4>Table ${C.table}</h4><div class="small">We bring your order to your table. Order more any time: it all goes on one bill for table ${C.table}.</div></div>` : C.fulfil === 'pickup'
     ? `<div class="card"><h4>Pickup time</h4><div class="pf daytabs"><button class="${C.day === 0 ? 'on' : ''}" data-a="day" data-v="0">Today</button><button class="${C.day === 1 ? 'on' : ''}" data-a="day" data-v="1">Tomorrow</button></div>
        <div class="slots">${asapOk ? `<button class="chip ${C.slot === 'asap' ? 'on' : ''}" data-a="slot" data-v="asap" style="grid-column:span 3">As soon as possible<small>${queueCups(s.id)} cups ahead · ready about ${hm(Date.now() + waitMin(s.id) * 60000)}</small></button>` : ''}${sl.map((x) => `<button class="chip ${C.slot === x.t ? 'on' : ''}" data-a="slot" data-v="${x.t}" ${x.left < Math.max(myCups, 1) ? 'disabled' : ''}>${hm(x.t)}<small>${x.left < Math.max(myCups, 1) ? 'Full' : x.left + ' cups left'}</small></button>`).join('') || '<p class="small" style="grid-column:span 3">No more times today. Try tomorrow.</p>'}</div>
        ${s.locker ? `<div class="pf" style="margin-top:10px"><button class="${!C.locker ? 'on' : ''}" data-a="locker" data-v="0">At the counter</button><button class="${C.locker ? 'on' : ''}" data-a="locker" data-v="1">Pickup locker</button></div>${C.locker ? '<div class="small" style="margin-top:6px">We put your order in a locker and send you the code. No queue.</div>' : ''}` : ''}</div>`
@@ -1783,7 +1832,7 @@ function orderHTML() {
   const o = S.orders[C.view];
   if (!o) return `<div class="payscr"><p>Order not found.</p><button class="btn" data-a="go" data-v="orders">My orders</button></div>`;
   const s = store(o.store), d = o.fulfil === 'delivery';
-  const steps = d ? ['Paid', 'Making', 'Rider', 'On the way', 'Delivered'] : o.locker ? ['Paid', 'Making', 'In locker', 'Collected'] : [o.unpaid ? 'Ordered' : 'Paid', 'Making', 'Ready', 'Picked up'];
+  const steps = d ? ['Paid', 'Making', 'Rider', 'On the way', 'Delivered'] : o.locker ? ['Paid', 'Making', 'In locker', 'Collected'] : [o.unpaid ? 'Ordered' : 'Paid', 'Making', o.table ? 'On its way' : 'Ready', o.table ? 'Served' : 'Picked up'];
   const idx = d ? { paid: 0, making: 1, ready: 2, delivering: 3, done: 4 }[o.status] : { paid: 0, making: 1, ready: 2, done: 3 }[o.status];
   const ahead = cupsAhead(o.store, o.createdAt), oa = ordersAhead(o.store, o.createdAt);
   const sched = o.slot && o.slot !== 'asap';
@@ -1797,14 +1846,14 @@ function orderHTML() {
     const left = o.status === 'delivering' ? Math.max(1, Math.round((1 - k) * (6 + o.dist * 3))) : null;
     rider = `<div class="card" style="padding:0;overflow:hidden">${mapSVG([{ lat: s.lat, lng: s.lng, short: 'M', name: s.name, on: true }], null, { a: s, b: a, k })}<div style="padding:12px;display:flex;gap:10px;align-items:center"><span class="avatar">${esc(o.rider.name[0])}</span><span style="flex:1"><b>${esc(o.rider.name)}</b> <span class="small">★ ${o.rider.rate}</span><span class="small" style="display:block">${esc(o.rider.bike)}</span></span><span style="text-align:right">${left ? `<b class="price">${left} min</b><span class="small" style="display:block">to you</span>` : ''}</span></div></div>`;
   }
-  const pickupCode = !d && !o.locker && ['paid', 'making', 'ready'].includes(o.status) ? `<div class="card pcode"><div class="qrmini">${qrSVG(o.id + 'p', 'Pickup code')}</div><div><b>Pickup code ${esc(o.pickupCode)}</b><div class="small">Show the number or scan this code at the counter. Someone else can collect it with the code.</div></div></div>` : '';
+  const pickupCode = !d && !o.locker && !o.table && ['paid', 'making', 'ready'].includes(o.status) ? `<div class="card pcode"><div class="qrmini">${qrSVG(o.id + 'p', 'Pickup code')}</div><div><b>Pickup code ${esc(o.pickupCode)}</b><div class="small">Show the number or scan this code at the counter. Someone else can collect it with the code.</div></div></div>` : '';
   const locker = o.locker && o.status === 'ready' && o.lockerNo ? `<div class="card locker"><div class="lk">${esc(o.lockerNo)}</div><div style="flex:1"><b>Locker ${esc(o.lockerNo)} · code ${esc(o.lockerCode)}</b><div class="small">Type the code on the locker screen at ${esc(s.name)}, or tap open when you are in front of it.</div><button class="btn" data-a="openlocker" data-v="${esc(o.id)}" style="margin-top:8px">Open locker ${esc(o.lockerNo)}</button></div></div>` : '';
   const queue = inQueue(o) && !sched ? `<div class="card"><div class="qbar"><i style="width:${Math.max(8, 100 - oa * 18)}%"></i></div><div class="bigstat" style="margin-top:8px"><div><b>${oa}</b><span class="small">orders ahead · ${ahead} cups</span></div><div><b>${eta}</b><span class="small">estimated ${d ? 'pickup by rider' : 'ready'}</span></div></div></div>` : (inQueue(o) && sched ? `<div class="card"><div class="bigstat"><div><b>${esc(dayLabel(o.slot))}</b><span class="small">pre-order</span></div><div><b>${hm(o.slot)}</b><span class="small">your pickup time</span></div></div><div class="small" style="text-align:center;margin-top:6px">We start making it about 10 minutes before.</div></div>` : '');
   const confirm = !d && !o.locker && o.status === 'ready' ? `<div class="card gotit"><div style="flex:1"><b>Got your drinks?</b><div class="small">Tap after you collect them at the counter. The store also marks it when they hand it over.</div></div><button class="btn gold" data-a="custpicked" data-v="${esc(o.id)}">I've picked it up</button></div>`
     : d && o.status === 'delivering' ? `<div class="card gotit"><div style="flex:1"><b>Has the rider arrived?</b><div class="small">Tap when you have your order.</div></div><button class="btn gold" data-a="custpicked" data-v="${esc(o.id)}">I got my order</button></div>` : '';
   const after = o.status === 'done' ? `<div class="card"><div class="line"><span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span></div>${o.rating ? `<div class="line"><span>Your rating</span><span class="stars">${'★'.repeat(o.rating.stars)}</span></div>` : `<button class="btn block" data-a="sheet" data-v="rate">Rate this order</button>`}</div>` : '';
-  return `<div class="menuhead">${back('orders', 'Orders')}<div class="st"><b>${esc(s.name)}</b><span class="small">${d ? 'Delivery' : o.locker ? 'Locker pickup' : 'Pickup'} · ${o.channel === 'line' ? 'ordered in LINE' : o.channel === 'web' ? 'ordered on the web' : 'at the counter'}</span></div></div>
-  <div class="ordhead ${cls}"><div class="lbl">${d ? 'Order number' : 'Pickup number'}</div><div class="num">${esc(o.no)}</div><div class="msg">${esc(msg)}</div></div>
+  return `<div class="menuhead">${back('orders', 'Orders')}<div class="st"><b>${esc(s.name)}</b><span class="small">${o.table ? 'Table ' + o.table : d ? 'Delivery' : o.locker ? 'Locker pickup' : 'Pickup'} · ${o.channel === 'line' ? 'ordered in LINE' : o.channel === 'web' ? 'ordered on the web' : 'at the counter'}</span></div></div>
+  <div class="ordhead ${cls}"><div class="lbl">${o.table ? 'Table ' + o.table + ' · order number' : d ? 'Order number' : 'Pickup number'}</div><div class="num">${esc(o.no)}</div><div class="msg">${esc(msg)}</div></div>
   <div class="sec">
     ${o.status !== 'cancelled' ? `<div class="track" style="grid-template-columns:repeat(${steps.length},1fr)">${steps.map((x, i) => `<div class="${i <= idx ? 'done' : ''} ${i === idx ? 'now' : ''}">${x}</div>`).join('')}</div>` : ''}
     ${LIVEPAY ? payDueHTML(o) : ''}${confirm}${locker}${pickupCode}${queue}${rider}${after}
@@ -1973,6 +2022,7 @@ function sheetHTML() {
     case 'loc': return locSheetHTML();
     case 'login': return loginSheetHTML();
     case 'join': return joinSheetHTML();
+    case 'tablecode': return tableCodeSheetHTML();
     case 'rate': return rateSheetHTML();
     case 'gift': return giftSheetHTML();
     case 'share': return shareSheetHTML();
@@ -1987,6 +2037,7 @@ function sheetHTML() {
 function startPay() {
   const t = calc();
   if (!C.cart.length) return;
+  if (TABLES && C.table && !C.tableOk) { tableJoin().then((ok) => { if (ok && C.tableSess) { C.tableOk = true; try { startPay(); } finally { C.tableOk = false; } } }); return; }
   if (LIVEPAY) {
     if (C.pay !== 'promptpay' || !PPID) C.pay = 'counter';
     if (C.cart.some((l) => !onMenu(l.itemId) || S.cfg.soldOut[l.itemId])) { renderC(true); return; }
@@ -2037,7 +2088,7 @@ function finishPay() {
     customer: ME, memberId: m.joined ? ME : null, level: m.joined ? levelOf(m.life).id : null, couponKey: t.coupKey, couponId: t.coupId, ptsEarn: t.earn,
     note: String(x.note || '').trim(), addrId: x.fulfil === 'delivery' ? x.addrId : null, addr: x.fulfil === 'delivery' ? x.addr : '',
     straw: x.straw, cutlery: x.cutlery, etax: x.etax && m.taxProfile ? { ...m.taxProfile } : null, group: x.group,
-    pickupCode: String(1000 + Math.floor(Math.random() * 9000)), pre: sched, unpaid: LIVEPAY && t.total > 0,
+    pickupCode: String(1000 + Math.floor(Math.random() * 9000)), pre: sched, unpaid: LIVEPAY && t.total > 0, table: TABLES && C.table ? C.table : null, tableSess: TABLES && C.table ? C.tableSess : null,
   });
   if (m.joined) editMe((y) => {
     if (t.coupKey) y.coupons = y.coupons.map((c) => c.key === t.coupKey ? { ...c, used: true } : c);
@@ -2218,6 +2269,8 @@ const CUSTOMER_ACTIONS = {
   logout: () => { if (REAL) { LN.logout(); return; } C.webLogged = false; lsSet('pc-web', false); C.screen = 'home'; renderC(); },
   join: () => { C.join = { phone: '', sent: false, otp: '' }; C.sheet = { type: 'join' }; if (!loggedIn()) { if (C.ch === 'line') C.consent = false; else C.sheet = { type: 'login' }; } renderC(true); },
   joinsend: () => { C.join.sent = true; renderC(true); setTimeout(() => { if (C.join && C.join.sent && !C.join.otp) { C.join.otp = String(100000 + Math.floor(Math.random() * 900000)); renderC(); } }, 1500); },
+  tablejoin: () => { tableJoin(C.tcode || ''); },
+  closetable: (v) => { closeTable(v); },
   joinverify: () => {
     if (mem().joined) { C.sheet = null; C.join = null; pushNote('You are already a member', 'Your points and coupons stay as they are.'); return; }
     const ph = C.join.phone;
@@ -2280,6 +2333,7 @@ function customerInput(f, val) {
   else if (f === 'jname') { C.join.name = val.slice(0, 40); }
   else if (f === 'jphone') { C.join.phone = val.slice(0, 16); const b = document.querySelector('[data-a="joinsend"]'); if (b) b.disabled = val.replace(/\D/g, '').length < 9; }
   else if (f === 'jotp') { C.join.otp = val.replace(/\D/g, '').slice(0, 6); const b = document.querySelector('[data-a="joinverify"]'); if (b) b.disabled = C.join.otp.length !== 6; }
+  else if (f === 'tcode') { C.tcode = val.replace(/\D/g, '').slice(0, 4); }
   else if (f === 'rtext') C.rate.text = val.slice(0, 200);
   else if (f.startsWith('tax-')) {
     C.tax[f.slice(4)] = val.slice(0, 120);
@@ -2314,6 +2368,7 @@ on('order:changed', (o, was, by) => { if (by === 'customer') ST.flash.add(o.id);
 function storeOrders() { return Object.values(S.orders).filter((o) => o.store === ST.store); }
 function badges(o) {
   const b = [];
+  if (o.table) b.push('TABLE ' + o.table);
   if (o.unpaid) b.push('TO PAY ' + baht(o.total) + (o.pay === 'promptpay' ? ' · CHECK SLIP' : ''));
   if (o.fulfil === 'delivery') b.push('DELIVERY');
   if (o.locker) b.push('LOCKER');
@@ -2330,12 +2385,12 @@ function ocHTML(o) {
   const d = o.fulfil === 'delivery';
   const when = o.slot && o.slot !== 'asap' ? `<b>${hm(o.slot)}</b><br>${esc(dayLabel(o.slot))}` : `<b>ASAP</b><br>${ago(o.createdAt)}`;
   const nx = nextOf(o);
-  const label = { making: 'Start making', ready: o.locker ? 'Ready · into locker' : d ? 'Packed' : 'Ready · call number', delivering: 'Hand to rider', done: d ? 'Delivered' : o.locker ? 'Collected' : 'Picked up' }[nx];
+  const label = { making: 'Start making', ready: o.table ? 'Ready · take to table ' + o.table : o.locker ? 'Ready · into locker' : d ? 'Packed' : 'Ready · call number', delivering: 'Hand to rider', done: d ? 'Delivered' : o.table ? 'Served' : o.locker ? 'Collected' : 'Picked up' }[nx];
   const dis = nx === 'delivering' && !o.rider;
   return `<div class="oc ${ST.flash.has(o.id) ? 'flash' : ''}"><div class="h"><span class="no">${esc(o.no)}</span><span class="ch ch-${esc(o.channel)}">${esc({ line: 'LINE', web: 'WEB', pos: 'COUNTER' }[o.channel])}</span><span class="when">${when}</span></div>
   <div class="bdg">${badges(o)}</div>
   <ul>${o.items.map((l) => `<li>${l.qty}× ${esc(l.name)}${o.group ? ` <em class="who">${esc(l.who)}</em>` : ''}<small>${esc(optText(l))}</small></li>`).join('')}</ul>${o.note ? `<div class="snote">Note: ${esc(o.note)}</div>` : ''}
-  ${!d && !o.locker && o.status === 'ready' && o.pickupCode && o.channel !== 'pos' ? `<div class="snote">Check pickup code ${esc(o.pickupCode)} or scan the customer's QR</div>` : ''}${o.lockerNo && o.status === 'ready' ? `<div class="snote">Locker ${o.lockerNo} · code ${esc(o.lockerCode)}</div>` : ''}${d && o.rider ? `<div class="snote">Rider ${esc(o.rider.name)} · ${esc(o.rider.bike)}</div>` : d && o.status === 'ready' ? '<div class="snote">Finding a rider…</div>' : ''}
+  ${!d && !o.locker && !o.table && o.status === 'ready' && o.pickupCode && o.channel !== 'pos' ? `<div class="snote">Check pickup code ${esc(o.pickupCode)} or scan the customer's QR</div>` : ''}${o.lockerNo && o.status === 'ready' ? `<div class="snote">Locker ${o.lockerNo} · code ${esc(o.lockerCode)}</div>` : ''}${d && o.rider ? `<div class="snote">Rider ${esc(o.rider.name)} · ${esc(o.rider.bike)}</div>` : d && o.status === 'ready' ? '<div class="snote">Finding a rider…</div>' : ''}
   <div class="acts">${label ? `<button class="sbtn ${nx === 'ready' ? 'gold' : 'go'}" data-a="adv" data-v="${esc(o.id)}" ${dis ? 'disabled' : ''}>${label}</button>` : ''}${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : ''}<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>${o.status === 'paid' ? `<button class="sbtn red" data-a="cancel" data-v="${esc(o.id)}">Cancel</button>` : ''}</div></div>`;
 }
 const sortT = (o) => (o.slot && o.slot !== 'asap' ? o.slot - 10 * 60000 : o.createdAt);
@@ -2351,7 +2406,7 @@ function kdsHTML() {
   const os = storeOrders().filter((o) => (o.status === 'paid' || o.status === 'making') && (!o.slot || o.slot === 'asap' || o.slot - now < 15 * 60000)).sort((a, b) => sortT(a) - sortT(b));
   const later = storeOrders().filter((o) => o.status === 'paid' && o.slot && o.slot !== 'asap' && o.slot - now >= 15 * 60000).length;
   if (!os.length) return `${prepLine()}<div class="empty">No drinks to make. New paid orders appear here by themselves.${later ? ` ${later} pre-order(s) will show 15 minutes before pickup.` : ''}</div>`;
-  return `${prepLine()}${later ? `<p class="smut">${later} pre-order(s) waiting; they show 15 minutes before their time.</p>` : ''}<div class="kds">${os.map((o) => `<div class="kc ${o.status}"><div class="kh"><b>${esc(o.no)}</b><span>${o.slot && o.slot !== 'asap' ? 'for ' + hm(o.slot) : 'ASAP'} · ${o.fulfil === 'delivery' ? 'Delivery' : o.locker ? 'Locker' : 'Pickup'}</span></div>
+  return `${prepLine()}${later ? `<p class="smut">${later} pre-order(s) waiting; they show 15 minutes before their time.</p>` : ''}<div class="kds">${os.map((o) => `<div class="kc ${o.status}"><div class="kh"><b>${esc(o.no)}</b><span>${o.slot && o.slot !== 'asap' ? 'for ' + hm(o.slot) : 'ASAP'} · ${o.table ? '<b style="font-size:1.25em">Table ' + o.table + '</b>' : o.fulfil === 'delivery' ? 'Delivery' : o.locker ? 'Locker' : 'Pickup'}</span></div>
   ${o.items.flatMap((l) => Array.from({ length: l.qty }, (_, i) => { const m = item(l.itemId); return `<div class="cup"><b>${esc(l.name)}</b>${l.qty > 1 ? ` <span style="color:#888">(${i + 1}/${l.qty})</span>` : ''}${o.group ? ` <em class="who">${esc(l.who)}</em>` : ''}${!isSnack(l) ? `<div class="o">${l.size === 'L' ? '<em>LARGE</em> ' : ''}${l.temp === 'Hot' ? '<em>HOT</em> ' : (l.ice ? esc(l.ice) : 'Cold') + ' · '}<em>${l.sugar}%</em> sugar${l.base && (l.base0 ?? m?.base) && l.base !== (l.base0 ?? m?.base) ? ' · <em>' + esc(BASES[l.base]) + '</em>' : ''}${l.milk === 'oat' && !(l.oat0 ?? m?.oat) ? ' · <em>OAT</em>' : ''}${l.tops.length ? ' · ' + esc(topsTxt(l)) : ''}</div>` : ''}</div>`; })).join('')}
   ${o.straw === false ? '<div class="o"><em>NO STRAW</em></div>' : ''}<div class="kf"><button class="sbtn ${o.status === 'paid' ? 'go' : 'gold'}" style="width:100%" data-a="adv" data-v="${esc(o.id)}">${o.status === 'paid' ? 'Start' : 'Done'}</button></div></div>`).join('')}</div>`;
 }
@@ -2478,10 +2533,10 @@ function renderS() {
   const os = storeOrders();
   const nNew = os.filter((o) => o.status === 'paid').length, nDel = os.filter((o) => o.fulfil === 'delivery' && ['ready', 'delivering'].includes(o.status)).length;
   const tab = (id, label, badge) => `<button class="${ST.tab === id ? 'on' : ''}" data-a="stab" data-v="${id}">${label}${badge ? `<span class="badge">${badge}</span>` : ''}</button>`;
-  const inner = { queue: queueHTML, kds: kdsHTML, tv: tvHTML, delivery: deliveryHTML, pos: posHTML, menu: menuAdminHTML, crm: crmHTML, admin: adminHTML }[ST.tab]();
+  const inner = { tables: tablesHTML, queue: queueHTML, kds: kdsHTML, tv: tvHTML, delivery: deliveryHTML, pos: posHTML, menu: menuAdminHTML, crm: crmHTML, admin: adminHTML }[ST.tab]();
   const liveAt = perStore().live;
   const headHTML = `<div class="shead"><span class="brand">Store console</span><select data-f="sstore" aria-label="Store">${STORES.map((s) => { const n = liveAt[s.id]; return `<option value="${s.id}" ${ST.store === s.id ? 'selected' : ''}>${esc(s.name)}${n ? ' · ' + n + ' live' : ''}${isOpen(s) ? '' : ' (closed)'}</option>`; }).join('')}</select>${(() => { const o = Object.values(S.orders).filter((x) => x.store !== ST.store && x.status === 'paid').sort((a, b) => b.createdAt - a.createdAt)[0]; return o ? `<button class="otherst" data-a="gostore" data-v="${o.store}">New order at ${esc(store(o.store).name)} ›</button>` : ''; })()}<span class="smut" style="margin-left:auto">${S.cfg.paused[ST.store] ? '<b style="color:#ff8a8a">Online orders paused</b>' : S.cfg.busy[ST.store] ? '<b style="color:#ffc46b">Drinks paused (busy)</b>' : 'Taking online orders'}</span></div>`;
-  const bodyHTML = `<div class="stabs">${tab('queue', 'Orders', nNew)}${tab('kds', 'Kitchen')}${tab('tv', 'Pickup screen')}${REAL ? '' : tab('delivery', 'Delivery', nDel)}${tab('pos', 'Counter POS')}${tab('menu', 'Menu')}${tab('crm', REAL ? 'Members' : 'Members & CRM')}${tab('admin', 'Admin')}</div><div class="sbody">${inner}</div>` + (ST.sheet ? `<div class="modal" data-a="closesheet" data-w="s"><div style="width:100%;max-width:420px;position:relative;height:min(640px,90vh)">${itemSheetHTML(ST.sheet.sel, 's').replace('class="sheetwrap"', 'class="sheetwrap" style="position:absolute;border-radius:20px;overflow:hidden"')}</div></div>` : '') + (ST.tab === 'menu' ? menuEditHTML() : '') + (ST.tab === 'crm' ? crmModalHTML() : '');
+  const bodyHTML = `<div class="stabs">${tab('queue', 'Orders', nNew)}${tab('kds', 'Kitchen')}${tab('tv', 'Pickup screen')}${REAL ? '' : tab('delivery', 'Delivery', nDel)}${TABLES ? tab('tables', 'Tables') : ''}${tab('pos', 'Counter POS')}${tab('menu', 'Menu')}${tab('crm', REAL ? 'Members' : 'Members & CRM')}${tab('admin', 'Admin')}</div><div class="sbody">${inner}</div>` + (ST.sheet ? `<div class="modal" data-a="closesheet" data-w="s"><div style="width:100%;max-width:420px;position:relative;height:min(640px,90vh)">${itemSheetHTML(ST.sheet.sel, 's').replace('class="sheetwrap"', 'class="sheetwrap" style="position:absolute;border-radius:20px;overflow:hidden"')}</div></div>` : '') + (ST.tab === 'menu' ? menuEditHTML() : '') + (ST.tab === 'crm' ? crmModalHTML() : '');
   /* skip DOM work when nothing visible changed; when only the header changed (live counts), swap just the header */
   if (ST.flash.size && !renderS.ft) renderS.ft = setTimeout(() => { renderS.ft = null; ST.flash.clear(); }, 3500);
   if (headHTML + bodyHTML === lastS.html) return;
@@ -3309,6 +3364,12 @@ function openStoreLink() {
   if (!STORES.some((s) => s.id === id)) return;
   VIEW = 'c';
   C.splash = false; C.overlay = null; C.sheet = null; C.store = id; C.scanned = id; C.fulfil = 'pickup'; C.screen = 'menu';
+  const tm = location.hash.match(/[#&]t=(\d{1,3})(?:&|$)/);
+  if (TABLES && tm && +tm[1] >= 1 && +tm[1] <= TABLEN) {
+    const n = +tm[1], sv = lsGet('pc-table', null);
+    C.table = n; C.tableSaved = sv && sv.store === id && sv.table === n && Date.now() - (sv.at || 0) < 12 * 3600e3 ? sv : null;
+    C.tableSess = C.tableSaved ? C.tableSaved.sess : null; tableJoin();
+  } else C.table = null;
   render();
 }
 openStoreLink();

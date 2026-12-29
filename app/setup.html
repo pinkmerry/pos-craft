@@ -146,6 +146,7 @@ function showWizard() {
       show(`<div class="card">${steps(2)}<h2>Step 2 · Your shop</h2>
       <label>Shop name (customers see this)<input id="sname" value="${esc(W.name || '')}" placeholder="My Tea Shop"></label>
       <label>Thai name (optional)<input id="sth" value="${esc(W.th || '')}" placeholder="ร้านชาของฉัน"></label>
+      ${kindHTML()}
       <h2 style="margin-top:16px">Your branch</h2><p class="mut">It gets its own QR code, order queue and pickup screen. You can change these later.</p>
       ${W.branches.map(branchHTML).join('')}
       <p class="mut">The free version runs one branch. More branches come with POS Craft Pro.</p>
@@ -155,10 +156,11 @@ function showWizard() {
       <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
       <p class="err" id="e"></p><div class="actions"><button class="ghost" id="back">Back</button><button id="next">Next</button></div></div>`);
       const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; };
-      bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); draw(); });
-      $('#back').onclick = () => { readPay(); W.step = 1; showWizard(); };
+      bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); readKind(); draw(); });
+      bindKind();
+      $('#back').onclick = () => { readPay(); readKind(); W.step = 1; showWizard(); };
       $('#next').onclick = () => {
-        readBranches(); readPay(); W.name = $('#sname').value.trim(); W.th = $('#sth').value.trim();
+        readBranches(); readPay(); readKind(); W.name = $('#sname').value.trim(); W.th = $('#sth').value.trim();
         if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#e').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
         if (!W.name) return ($('#e').textContent = 'Type the shop name.');
         if (W.branches.some((b) => !b.name)) return ($('#e').textContent = 'Give every branch a name, or remove the empty one.');
@@ -179,7 +181,7 @@ function showWizard() {
       if (p1.length < 8) return ($('#e').textContent = 'Use at least 8 characters.');
       if (p1 !== p2) return ($('#e').textContent = 'The two passwords are not the same.');
       $('#go').disabled = true;
-      const r = await call('setup', 'POST', { code: W.code, password: p1, device: 'Owner', shop: { name: W.name, th: W.th, stores: W.branches, promptpay: W.promptpay || '', testPay: W.testPay !== false } });
+      const r = await call('setup', 'POST', { code: W.code, password: p1, device: 'Owner', shop: { name: W.name, th: W.th, stores: W.branches, promptpay: W.promptpay || '', testPay: W.testPay !== false, kind: W.kind || 'cafe', tables: W.tables, tableCode: W.tableCode !== false } });
       $('#go').disabled = false;
       if (!r.ok) { $('#e').textContent = errOf(r); if (r.status === 403 && ST.needCode) { W.step = 1; setTimeout(showWizard, 1500); } return; }
       LS.setItem('pc-token', r.json.token); SHOP = r.json.shop; ME = { role: 'owner' }; W.step = 4; showWizard();
@@ -235,8 +237,9 @@ let pairTimer = null;
 async function showOwner() {
   W.branches = (SHOP && SHOP.stores || []).map((s) => ({ ...s })); W.name = SHOP && SHOP.name; W.th = SHOP && SHOP.th;
   W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
+  W.kind = (SHOP && SHOP.kind) || 'cafe'; W.tables = (SHOP && SHOP.tables) || 10; W.tableCode = !SHOP || SHOP.tableCode !== false;
   show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p><div id="upd" class="mut"></div>
-    <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">Store QR posters</a></div></div>
+    <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">${SHOP && SHOP.kind === 'restaurant' ? 'Table and store QR posters' : 'Store QR posters'}</a></div></div>
   <div class="card" id="staffcard"><h2>Staff</h2><p class="mut">Add each person who works in the shop. They scan a code with their own phone or the shop tablet and get the store screens (orders, kitchen, counter, menu). Only you can change shop settings. Remove a person and all their devices are signed out.</p>
     <div class="row"><label style="flex:1">Name<input id="stname" placeholder="For example Ploy" autocomplete="off" maxlength="40"></label></div>
     <div class="actions"><button id="staddbtn">Add staff and make a join code</button></div><p class="err" id="est"></p>
@@ -415,9 +418,30 @@ async function loadDevices() {
     ${d.me ? '' : `<button class="small danger" data-rm="${esc(d.id)}">Remove</button>`}</div>`).join('') : 'None yet.';
   el.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { if (!confirm('Remove this device? It will need a new code to open the store screens.')) return; await call('devices/' + b.dataset.rm, 'DELETE'); loadDevices(); }; });
 }
+/* cafe or restaurant: a restaurant also has tables, each with its own QR code */
+function kindHTML() {
+  const r = W.kind === 'restaurant';
+  return `<h2 style="margin-top:16px">What kind of shop?</h2>
+    <label class="ck"><input type="radio" name="skind" value="cafe" ${r ? '' : 'checked'}> <span><b>Cafe or drinks shop</b> · customers order ahead and pick up at the counter</span></label>
+    <label class="ck"><input type="radio" name="skind" value="restaurant" ${r ? 'checked' : ''}> <span><b>Restaurant with tables</b> · each table gets its own QR code, and every order shows the table number</span></label>
+    <div id="tblopts" style="${r ? '' : 'display:none'}">
+      <label>How many tables? (1 to 100)<input id="stables" type="number" min="1" max="100" inputmode="numeric" value="${esc(W.tables || 10)}"></label>
+      <label class="ck"><input type="checkbox" id="stcode" ${W.tableCode !== false ? 'checked' : ''}> Ask for a 4-digit table code (staff give it when they seat guests, so nobody can order from a photo of the QR at home)</label>
+      <p class="mut">The QR stays on the table for every guest. All orders at a table go on one bill. After the guests pay, staff tap <b>Close table</b>, and the next scan starts a new bill${W.tableCode !== false ? ' with a new code' : ''}.</p>
+    </div>`;
+}
+function bindKind() {
+  document.querySelectorAll('[name=skind]').forEach((x) => { x.onchange = () => { W.kind = x.value; $('#tblopts').style.display = x.value === 'restaurant' ? '' : 'none'; }; });
+}
+function readKind() {
+  const k = document.querySelector('[name=skind]:checked'); W.kind = k ? k.value : 'cafe';
+  if ($('#stables')) W.tables = Math.max(1, Math.min(100, Math.floor(+$('#stables').value) || 10));
+  if ($('#stcode')) W.tableCode = $('#stcode').checked;
+}
 function drawShopForm() {
   const host = $('#shopform'); if (!host) return;
   host.innerHTML = `<label>Shop name<input id="sname" value="${esc(W.name || '')}"></label><label>Thai name<input id="sth" value="${esc(W.th || '')}"></label>
+    ${kindHTML()}
     ${W.branches.map(branchHTML).join('')}<p class="mut">The free version runs one branch. More branches come with POS Craft Pro.</p>
     <p class="mut">A branch keeps its QR code when you rename it. Removing a branch stops its QR code from working.</p>
     <h2 style="margin-top:16px">Payments</h2>
@@ -426,11 +450,12 @@ function drawShopForm() {
     <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
     <div class="actions"><button id="saveshop">Save shop</button></div><p class="err" id="eshop"></p>`;
   const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; };
-  bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); drawShopForm(); });
+  bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); readKind(); drawShopForm(); });
+  bindKind();
   $('#saveshop').onclick = async () => {
-    readBranches(); readPay();
+    readBranches(); readPay(); readKind();
     if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#eshop').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
-    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay });
+    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay, kind: W.kind, tables: W.tables, tableCode: W.tableCode });
     if (!r.ok) return ($('#eshop').textContent = errOf(r));
     SHOP = r.json.shop; LS.setItem('pc-shop-cache', JSON.stringify(SHOP)); W.branches = SHOP.stores.map((s) => ({ ...s })); $('#hname').textContent = SHOP.name;
     drawShopForm(); $('#eshop').innerHTML = '<span class="ok">Saved. Devices pick it up the next time the app opens.</span>';

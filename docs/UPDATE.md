@@ -55,6 +55,14 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.4.0 (Dec 29, 2026)
+- **Restaurants with tables.** In Shop setup, pick *Restaurant with tables* and type how many tables. Each table gets
+  its own QR poster (Shop setup > Table and store QR posters). Orders show the table number on the store, kitchen and
+  customer screens, and every order at a table goes on one bill. After the guests pay, staff tap **Close table** on the
+  store's new **Tables** tab: the bill ends and the next guests start a new one.
+- **Table code (on by default).** Guests type a 4-digit code that staff give when seating them, so nobody can order
+  from a photo of the QR. The code changes every time a table is closed. Turn it off in Shop setup if you don't need it.
+
 ### 0.3.7 (Dec 29, 2026)
 - Shop setup > **Staff**: add each person who works in the shop. They join with a code made for them, the app shows their name, and removing a person signs all their devices out.
 

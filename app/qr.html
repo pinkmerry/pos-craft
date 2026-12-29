@@ -19,23 +19,26 @@
   .poster #qr svg { width: 62mm; height: 62mm; margin: 6mm 0 3mm; }
   .poster .cta { font-size: 15pt; font-weight: 700; }
   .poster .url { font-size: 8pt; color: #666; word-break: break-all; margin-top: 3mm; }
-  @media print { .bar, .note { display: none; } body { background: #fff; } .poster { box-shadow: none; margin: 0 auto; } }
+  .poster .tq svg { width: 62mm; height: 62mm; margin: 5mm 0 3mm; }
+  @media print { .bar, .note { display: none; } body { background: #fff; } .poster { box-shadow: none; margin: 0 auto; break-after: page; } }
 </style>
 </head>
 <body>
 <div class="bar">
   <label>Store <select id="store"></select></label>
+  <label id="whatl" style="display:none">Poster <select id="what"></select></label>
   <label>Your site address <input id="base" placeholder="https://order.yourshop.co.th/"></label>
-  <button id="print">Print poster (A6)</button>
+  <button id="print">Print (A6)</button>
 </div>
 <p class="note">The QR opens the order app at this store, locked to it. It uses the address of the site you open this page on, so open it from your own
   domain before printing. Print at least 3 cm wide. If you move to a new domain later, old posters stop working, so pick your domain first.</p>
-<div class="poster">
+<div id="many"></div>
+<div class="poster" id="one">
   <h1>POS Craft</h1>
   <h2 id="sname"></h2><div class="th" id="sth"></div>
   <div id="qr"></div>
-  <div class="cta">Scan to order · สแกนเพื่อสั่ง</div>
-  <div class="th">Order ahead, pick up at the counter</div>
+  <div class="cta" id="cta">Scan to order · สแกนเพื่อสั่ง</div>
+  <div class="th" id="sub">Order ahead, pick up at the counter</div>
   <div class="url" id="url"></div>
 </div>
 <script src="vendor/qrcode.js"></script>
@@ -44,14 +47,29 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const here = new URL('./', location.href).href;   // the app's address (works with or without .html in the address)
 $('base').value = here.startsWith('http') ? here : '';
-let stores = [];
-function storeUrl(base, id) {
+let stores = [], SHOP = null;
+function storeUrl(base, id, table) {
   if (!base.endsWith('/')) base += '/';
-  return base + '#s=' + encodeURIComponent(id);
+  return base + '#s=' + encodeURIComponent(id) + (table ? '&t=' + table : '');
+}
+const svgOf = (url) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 4, scalable: true }); };
+function tablePoster(s, n, url) {
+  return `<div class="poster tbl"><h1>${esc(SHOP.name)}</h1><h2 style="font-size:30pt;margin-top:3mm">Table ${n}</h2><div class="th">โต๊ะ ${n} · ${esc(s.name)}</div>
+  <div class="tq" data-url="${esc(url)}">${svgOf(url)}</div><div class="cta">Scan to order · สแกนเพื่อสั่ง</div>
+  <div class="th">${SHOP.tableCode ? 'Ask your server for the table code · ขอรหัสโต๊ะจากพนักงาน' : 'Your order comes to this table · อาหารเสิร์ฟที่โต๊ะ'}</div><div class="url">${esc(url)}</div></div>`;
 }
 function draw() {
   const s = stores.find((x) => x.id === $('store').value); if (!s) return;
-  const url = storeUrl($('base').value.trim() || here, s.id);
+  const base = $('base').value.trim() || here, what = $('what').value || 'store';
+  if (SHOP && SHOP.kind === 'restaurant' && what !== 'store') {
+    const list = what === 'all' ? Array.from({ length: SHOP.tables }, (_, i) => i + 1) : [+what];
+    $('one').style.display = 'none';
+    $('many').innerHTML = list.map((n) => tablePoster(s, n, storeUrl(base, s.id, n))).join('');
+    return;
+  }
+  $('one').style.display = ''; $('many').innerHTML = '';
+  if (SHOP && SHOP.kind === 'restaurant') { $('sub').textContent = 'Takeaway: order here, pick up at the counter'; }
+  const url = storeUrl(base, s.id);
   const qr = qrcode(0, 'M');          // size picked to fit, error correction level M
   qr.addData(url); qr.make();
   $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true }); // 4-module quiet zone
@@ -61,7 +79,15 @@ function draw() {
 /* the shop's own branches when it has a server (v0.2), otherwise the demo branches */
 fetch('api/shop', { cache: 'no-store' }).then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null)).catch(() => null)
   .then((shop) => {
-    if (shop && Array.isArray(shop.stores) && shop.stores.length) { document.querySelector('.poster h1').textContent = shop.name; return shop.stores; }
+    if (shop && Array.isArray(shop.stores) && shop.stores.length) {
+      SHOP = shop; document.querySelector('#one h1').textContent = shop.name;
+      if (shop.kind === 'restaurant') {
+        $('whatl').style.display = '';
+        $('what').innerHTML = `<option value="all">All ${shop.tables} tables</option>` + Array.from({ length: shop.tables }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('') + '<option value="store">Takeaway (pickup) poster</option>';
+        const t = new URLSearchParams(location.search).get('table'); if (t && +t >= 1 && +t <= shop.tables) $('what').value = t;
+      }
+      return shop.stores;
+    }
     return fetch('stores.json').then((r) => r.json());
   }).then((list) => {
   stores = list;
@@ -70,7 +96,7 @@ fetch('api/shop', { cache: 'no-store' }).then((r) => (r.ok && (r.headers.get('co
   if (want && list.some((s) => s.id === want)) $('store').value = want;
   draw();
 });
-$('store').onchange = draw; $('base').oninput = draw; $('print').onclick = () => print();
+$('store').onchange = draw; $('base').oninput = draw; $('what').onchange = draw; $('print').onclick = () => print();
 </script>
 </body>
 </html>

@@ -23,6 +23,13 @@ pickup TV screen, menu and members from the same app.
 Then follow the step-by-step guide, with what you see on each screen: **[docs/SETUP.md](docs/SETUP.md)**
 (ขั้นตอนติดตั้งทีละขั้น ภาษาอังกฤษและไทย). LINE: **[docs/LINE.md](docs/LINE.md)**.
 
+## Cafes and restaurants
+
+Pick the kind of shop at setup. A **cafe** takes orders ahead for pickup at the counter. A **restaurant** also has
+tables: each table has its own QR poster, every order shows the table number, all orders at a table go on one bill,
+and staff tap **Close table** after the guests pay. An optional 4-digit table code (given when seating) stops orders
+from a photo of the QR. Steps: [docs/SETUP.md](docs/SETUP.md#a-restaurant-with-tables).
+
 ## Put your shop online (no download, no computer needed)
 
 Pick one button. It copies POS Craft into your own account and puts it online. Then open your new address and a

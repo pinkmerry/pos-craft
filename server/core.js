@@ -20,6 +20,8 @@
      POST pair              a device swaps that code for its own key
      GET  devices | DELETE devices/<id>
      GET  staff | POST staff | DELETE staff/<id>   owner: the shop's staff; each joins with a code made for them
+     POST table/join        a customer at a restaurant table (with the table code, if the shop uses one)
+     GET  tables | POST table/close   staff: the tables, their codes and open sessions; close one after it paid
      POST password          owner: change password
      POST line/login        a customer signed in with LINE (LIFF): the server checks the ID token with LINE and gives
                             the phone a key that is the same on every phone this LINE account uses
@@ -29,7 +31,7 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.3.7';
+export const VERSION = '0.4.0';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -95,7 +97,21 @@ function cleanShop(x) {
   if (!name || !stores) return null;
   return { id: 'info', name, th: String(x.th || '').trim().slice(0, 60), stores, promptpay: String(x.promptpay || '').replace(/[^0-9]/g, '').slice(0, 13), line: cleanLine(x.line),
     /* test mode shows pretend payment screens; off means customers pay at the counter or by the shop's PromptPay QR */
-    testPay: x.testPay !== false };
+    testPay: x.testPay !== false,
+    /* a cafe takes pickup orders; a restaurant also has tables, each with its own QR. tableCode: customers type a
+       4-digit code that staff give when seating, so a photo of the QR cannot be used to order from outside */
+    kind: x.kind === 'restaurant' ? 'restaurant' : 'cafe',
+    tables: x.kind === 'restaurant' ? Math.max(1, Math.min(MAX_TABLES, Math.floor(+x.tables) || 10)) : 0,
+    tableCode: x.kind === 'restaurant' ? x.tableCode !== false : false };
+}
+export const MAX_TABLES = 100;
+const tableKey = (st, n) => '_tables/' + String(st).replace(/[^a-z0-9-]/g, '') + '-' + n;
+const pin4 = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+const newTable = (n) => ({ table: n, session: [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''), code: pin4(), openedAt: Date.now() });
+async function tableDoc(store, st, n) {
+  const k = tableKey(st, n); let t = (await store.get(k))?.data;
+  if (!t) { t = newTable(n); await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t }); }
+  return t;
 }
 /* LINE: the owner pastes a LIFF ID (from a LINE Login or LINE MINI App channel) and, if they like, the LINE
    Official Account ID (@abc1234). Nothing secret: a LIFF ID is public, it is in every LIFF link. */
@@ -266,6 +282,42 @@ export async function handle(req, env, store, opts = {}) {
     return json(list.map((c) => ({ name: c.name, picture: c.picture, email: c.email, me: c.me, first: c.first, last: c.last, visits: c.visits, lineId: c.sub })));
   }
 
+  /* restaurant tables. A table has a session that every order at it joins (one bill), and a 4-digit code staff give
+     when seating. Close table (after the bill is paid) starts a new session and a new code for the next guests. */
+  if (path === 'table/join' && method === 'POST') {
+    const shop = (await store.get('shop/info'))?.data;
+    if (!shop || shop.kind !== 'restaurant') return fail(400, 'This shop has no tables.');
+    const st = String(body && body.store || ''), n = Math.floor(+(body && body.table));
+    if (!shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
+    const t = await tableDoc(store, st, n);
+    if (shop.tableCode && !isStaff) {
+      const lock = (await store.get('_auth/tfail-' + (devOwner || 'x')))?.data || { n: 0, at: 0 };
+      if (lock.n >= 10 && Date.now() - lock.at < 10 * 60000) return fail(429, 'Too many wrong codes. Ask your server.');
+      if (String(body && body.code || '') !== t.code) {
+        await store.put({ path: '_auth/tfail-' + (devOwner || 'x'), coll: '_auth', id: 'tfail-' + (devOwner || 'x'), data: { n: (Date.now() - lock.at < 10 * 60000 ? lock.n : 0) + 1, at: Date.now() } });
+        return fail(403, body && body.code ? 'That table code is not right. Ask your server for the 4-digit code.' : 'Type the 4-digit table code your server gave you.', { needCode: true });
+      }
+    }
+    return json({ ok: true, table: n, session: t.session });
+  }
+  if (path === 'tables' && method === 'GET') {
+    if (!isStaff) return fail(403, 'Staff only');
+    const shop = (await store.get('shop/info'))?.data;
+    if (!shop || shop.kind !== 'restaurant') return json([]);
+    const st = url.searchParams.get('store') || shop.stores[0].id, out = [];
+    for (let n = 1; n <= shop.tables; n++) out.push(await tableDoc(store, st, n));
+    return json(out);
+  }
+  if (path === 'table/close' && method === 'POST') {
+    if (!isStaff) return fail(403, 'Staff only');
+    const shop = (await store.get('shop/info'))?.data;
+    const st = String(body && body.store || ''), n = Math.floor(+(body && body.table));
+    if (!shop || shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
+    const t = newTable(n), k = tableKey(st, n);
+    await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
+    return json({ ok: true, ...t });
+  }
+
   if (path === 'pair/new' && method === 'POST') {
     if (!isOwner) return fail(403, 'Sign in as the owner to connect a device.');
     const c = code(8); const exp = Date.now() + PAIR_MIN * 60000;
@@ -374,6 +426,13 @@ export async function handle(req, env, store, opts = {}) {
           /* with test mode off, only the shop can say an order is paid */
           const shopInfo = (await store.get('shop/info'))?.data;
           if (shopInfo && shopInfo.testPay === false && +data.total > 0) data.unpaid = true;
+          /* a table order must belong to the table's open session: after Close table, an old phone has to scan again */
+          if (data.table != null) {
+            const n = Math.floor(+data.table);
+            if (!shopInfo || shopInfo.kind !== 'restaurant' || !(n >= 1 && n <= shopInfo.tables)) return fail(400, 'That table is not in this shop.');
+            const t = (await store.get(tableKey(data.store, n)))?.data;
+            if (!t || t.session !== data.tableSess) return fail(409, 'This table was closed. Scan the QR on the table again to start a new order.', { tableClosed: true });
+          }
           const recent = await store.countRecent('orders', devOwner, Date.now() - 10 * 60000);
           if (recent >= 20) return fail(429, 'Too many orders from this phone. Wait a few minutes.');
           owner = devOwner;

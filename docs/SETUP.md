@@ -88,6 +88,20 @@ Anyone who opens the address before you finish could do this step instead of you
 
 Lost a tablet? Under **Connected devices**, press **Remove**.
 
+### A restaurant with tables
+
+ร้านอาหารที่มีโต๊ะ: แต่ละโต๊ะมี QR ของตัวเอง ออเดอร์จะแสดงเลขโต๊ะ
+
+1. In **Shop setup > Shop and branch**, pick **Restaurant with tables**, type how many tables you have and press **Save shop**.
+   Keep **Ask for a 4-digit table code** ticked unless every guest is seated by staff anyway.
+2. Press **Table and store QR posters** and print **All tables**. Put each poster (or a small stand) on its table.
+   The QR never changes: it stays on the table for every guest.
+3. When you seat guests, open the store screen's **Tables** tab and tell them the table's 4-digit code.
+4. Guests scan, type the code and order. They can order more any time, from any phone: it all goes on one bill, and
+   every order shows **TABLE 5** on the orders and kitchen screens.
+5. When they have paid, tap **Close table** twice on the Tables tab. Unpaid orders on the bill are marked paid, the bill
+   ends and the table gets a new code for the next guests.
+
 ### Add your staff
 
 เพิ่มพนักงาน: แต่ละคนเข้าระบบด้วยโทรศัพท์ของตัวเอง ไม่ต้องรู้รหัสผ่านเจ้าของร้าน
