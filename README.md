@@ -31,6 +31,11 @@ and staff tap **Close table** after the guests pay. Guests get a table bar, a re
 and **Call staff**; staff get a floor view of tables and a kitchen screen where cooks tick off each dish. An optional 4-digit table code (given when seating) stops orders
 from a photo of the QR. Steps: [docs/SETUP.md](docs/SETUP.md#a-restaurant-with-tables).
 
+## Receipts and sales
+
+Service charge and VAT (included or added) on every order, online receipts the customer keeps on their phone and the
+shop prints, and a sales dashboard by day, week and month with top items and payment methods.
+
 ## Put your shop online (no download, no computer needed)
 
 Pick one button. It copies POS Craft into your own account and puts it online. Then open your new address and a

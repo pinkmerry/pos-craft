@@ -1,0 +1,142 @@
+// Service charge and VAT, online receipts and the sales dashboard, on a fresh server, first as a cafe, then as a restaurant.
+//   npx wrangler dev   (fresh database)   then   node scripts/test-sales.cjs http://127.0.0.1:8787
+const chromiumMod = require('@sparticuz/chromium');
+const chromium = chromiumMod.default || chromiumMod;
+const puppeteer = require('puppeteer-core');
+const BASE = (process.argv[2] || 'http://localhost:8787').replace(/\/$/, '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, n = 0; const errors = [];
+const ok = (c, m) => { n++; if (c) console.log('PASS  ' + m); else { fails++; console.log('FAIL  ' + m); } };
+const until = async (fn, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = await fn(); if (v) return v; } catch (e) { /* not yet */ } await sleep(250); } return null; };
+const text = (p, sel = 'body') => p.$eval(sel, (e) => e.innerText).catch(() => '');
+const tap = async (p, sel) => { const el = await p.waitForSelector(sel, { visible: true, timeout: 6000 }); await el.tap(); await sleep(500); };
+async function device(browser, name, vp, token) {
+  const ctx = await browser.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport(vp); await p.emulateTimezone('Asia/Bangkok');
+  if (token) await p.evaluateOnNewDocument((t) => localStorage.setItem('pc-token', t), token);
+  p.on('pageerror', (e) => errors.push(name + ': ' + e.message));
+  return p;
+}
+async function order(p, item) {
+  await p.evaluate((v) => { const b = document.querySelector('[data-a="locdeny"]'); if (b) b.click(); document.querySelector('#phone [data-a="item"][data-v="' + v + '"]').click(); }, item); await sleep(600);
+  for (const s of ['[data-a="addcart"]', '[data-a="go"][data-v="checkout"]']) await tap(p, s);
+  const ck = await text(p, '#phone');
+  await tap(p, '[data-a="pay"][data-v="counter"]'); await tap(p, '[data-a="placepay"]'); await sleep(1500);
+  return ck;
+}
+const frameText = async (p) => { const f = await (await p.waitForSelector('#rcf', { timeout: 6000 })).contentFrame(); await until(async () => /Total/.test(await f.$eval('body', (e) => e.innerText)), 8000); return f.$eval('body', (e) => e.innerText); };
+const last = (p) => p.evaluate(() => Object.values(__poscraft.S.orders).sort((a, b) => b.createdAt - a.createdAt)[0]);
+const view = (p, v) => p.evaluate((v) => document.querySelector('[data-a="view"][data-v="' + v + '"]').click(), v);
+const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"][data-v="' + v + '"]').click(), v);
+
+(async () => {
+  const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true });
+  const api = (path, method, body, tok) => fetch(BASE + '/api/' + path, { method: method || 'GET', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
+  // 1. a cafe with a 10% service charge and 7% VAT added on top, real payments
+  const set = await api('setup', 'POST', { password: 'tea-shop-2027', device: 'Owner', shop: { name: 'Tea Ari', stores: [{ name: 'Ari' }], testPay: false, promptpay: '0812345678' } });
+  const tok = set.json.token, st = set.json.shop.stores[0].id;
+  const owner = await device(browser, 'owner', { width: 1280, height: 900 }, tok);
+  await owner.goto(BASE + '/setup.html#shop', { waitUntil: 'networkidle0' }); await sleep(800);
+  await owner.evaluate(() => { const c = document.querySelector('#ssvcon'); c.checked = true; c.dispatchEvent(new Event('change')); });
+  await owner.$eval('#ssvc', (e) => { e.value = ''; }); await owner.type('#ssvc', '10');
+  await owner.select('#svatmode', 'add'); await owner.type('#staxid', '0105556012345');
+  await sleep(300);
+  ok(/฿100 order \+ service charge ฿10 \+ VAT ฿8 = ฿118/.test(await text(owner, '#chex')), 'Shop setup shows the example: ฿100 + service ฿10 + VAT ฿8 = ฿118');
+  await owner.evaluate(() => document.querySelector('#saveshop').click()); await sleep(1200);
+  const shop = (await api('shop')).json;
+  ok(shop.serviceCharge === 10 && shop.vatRate === 7 && shop.vatAdded === true && shop.taxId === '0105556012345', 'the shop saves service charge 10%, VAT 7% added, and the Tax ID');
+
+  // 2. a customer orders: checkout shows both lines and the order carries them
+  const cust = await device(browser, 'customer', { width: 390, height: 844, isMobile: true, hasTouch: true });
+  await cust.goto(BASE + '/#s=' + st, { waitUntil: 'networkidle0' }); await sleep(1500);
+  const ck = await order(cust, 'jasmine-snow');
+  ok(/Service charge 10%/.test(ck) && /VAT 7%/.test(ck), 'checkout shows "Service charge 10%" and "VAT 7%"');
+  const o1 = await last(cust);
+  const want = (s) => { const sv = Math.round(s * 0.1), v = Math.round((s + sv) * 0.07); return { sv, v, t: s + sv + v }; };
+  const w1 = want(o1.subtotal);
+  ok(o1.svc === w1.sv && o1.vat === w1.v && o1.total === w1.t && o1.vatAdded && o1.rk, `order ${o1.no}: ฿${o1.subtotal} + service ฿${o1.svc} + VAT ฿${o1.vat} = ฿${o1.total}`);
+  // 3. the customer's receipt (a bill until paid), online, with a link that works on another phone
+  await cust.evaluate(() => document.querySelector('#phone [data-a="receipt"]').click()); await sleep(500);
+  let rt = await frameText(cust);
+  ok(/Bill/.test(rt) && /Not paid yet/.test(rt) && /Service charge 10%/.test(rt) && /VAT 7%/.test(rt) && new RegExp('Total\\s*฿' + o1.total.toFixed(2).replace('.', '\\.')).test(rt.replace(/,/g, '')), 'customer sees the bill online: Not paid yet, service charge, VAT, total');
+  ok(/Tax ID 0105556012345/.test(rt), 'the receipt shows the shop\'s Tax ID');
+  const pub = await api('receipt?o=' + encodeURIComponent(o1.id) + '&k=' + o1.rk);
+  ok(pub.status === 200 && pub.json.orders[0].total === o1.total && !pub.json.orders[0].customer && !pub.json.orders[0].rk, 'the receipt link opens on any phone, without the customer\'s details');
+  ok((await api('receipt?o=' + encodeURIComponent(o1.id) + '&k=wrongkey12')).status === 403, 'a wrong receipt link is refused');
+  // 4. staff take the payment: the receipt says Paid
+  await owner.goto(BASE + '/', { waitUntil: 'networkidle0' }); await sleep(1500); await view(owner, 's'); await sleep(800);
+  await until(() => owner.evaluate((id) => !!document.querySelector('[data-a="markpaid"][data-v="' + id + '"]'), o1.id));
+  await owner.evaluate((id) => document.querySelector('[data-a="markpaid"][data-v="' + id + '"]').click(), o1.id); await sleep(1200);
+  ok(await owner.evaluate((id) => !!document.querySelector('[data-a="receipt"][data-v="' + id + '"]'), o1.id), 'the store order card has a Receipt button');
+  await owner.evaluate((id) => document.querySelector('[data-a="receipt"][data-v="' + id + '"]').click(), o1.id); await sleep(500);
+  rt = await frameText(owner);
+  ok(/Paid/.test(rt) && !/Not paid yet/.test(rt) && /At the counter|Cash|PromptPay/.test(rt), 'after Mark paid, the store\'s receipt says Paid');
+  await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
+  // 5. a counter sale: the total has the charges and the receipt is online
+  await stab(owner, 'pos'); await sleep(800);
+  await owner.evaluate(() => document.querySelector('[data-a="sitem"][data-v="jasmine-snow"]').click()); await sleep(600);
+  await owner.evaluate(() => { const b = document.querySelector('[data-a="saddcart"],[data-a="addcart"]'); if (b) b.click(); }); await sleep(600);
+  ok(/Service charge 10%/.test(await text(owner, '.ticket')) && /VAT 7%/.test(await text(owner, '.ticket')), 'the counter ticket shows service charge and VAT');
+  await owner.evaluate(() => document.querySelector('[data-a="spay"][data-v="cash"]').click()); await sleep(800);
+  const b1 = await last(owner); const wb = want(b1.subtotal);
+  ok(b1.channel === 'pos' && b1.total === wb.t && b1.svc === wb.sv, `counter order ${b1.no}: total ฿${b1.total} with the charges`);
+  rt = await frameText(owner);
+  ok(/Paid/.test(rt) && /Cash/.test(rt) && new RegExp(b1.no).test(rt), 'the counter receipt is online and says Paid with Cash');
+  await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
+  // 6. the sales dashboard
+  await stab(owner, 'sales'); await sleep(2000);
+  const paidSum = o1.total + b1.total;
+  let sv = await text(owner, '.sales');
+  ok(new RegExp('฿' + paidSum.toLocaleString('en-US') + '\\s*sales \\(paid\\)').test(sv) && /2\s*orders/.test(sv), `Sales, Month: ฿${paidSum} paid from 2 orders`);
+  ok(await owner.evaluate(() => document.querySelectorAll('.cal .cday').length >= 28), 'the month shows a calendar of days');
+  ok(/Jasmine Snow Milk Tea/.test(sv) && /Cash/.test(sv) && /Counter/.test(sv), 'top items, how customers paid and where orders came from');
+  await owner.evaluate(() => document.querySelector('[data-a="salesview"][data-v="week"]').click()); await sleep(1500);
+  ok(await owner.evaluate(() => document.querySelectorAll('.wk button').length === 7), 'Week shows 7 days');
+  await owner.evaluate(() => document.querySelector('.shd [data-a="salesday"]').click()); await sleep(1500);
+  sv = await text(owner, '.sales');
+  ok(new RegExp(o1.no).test(sv) && new RegExp(b1.no).test(sv), 'Today lists both orders');
+  await owner.evaluate((id) => document.querySelector('.sales [data-a="receipt"][data-v="' + id + '"]').click(), b1.id); await sleep(500);
+  ok(new RegExp(b1.no).test(await frameText(owner)), 'an order in the day list opens its receipt');
+  await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
+  await owner.evaluate(() => document.querySelector('[data-a="salesnav"][data-v="-1"]').click()); await sleep(1500);
+  ok(/0\s*orders/.test(await text(owner, '.sales')), 'the day before shows no orders');
+  await owner.screenshot({ path: '/tmp/sales-cafe.png' });
+
+  // 7. the same shop as a restaurant: VAT included, 10% service charge, two orders on table 1, the bill
+  const sh = (await api('shop')).json;
+  await api('shop', 'PUT', { ...sh, kind: 'restaurant', tables: 4, tableCode: false, vatAdded: false }, tok);
+  const g = await device(browser, 'guest', { width: 390, height: 844, isMobile: true, hasTouch: true });
+  await g.goto(BASE + '/#s=' + st + '&t=1', { waitUntil: 'networkidle0' }); await sleep(1800);
+  await order(g, 'pad-thai'); const t1 = await last(g);
+  await g.evaluate(() => { location.hash = ''; }); await sleep(300); await g.evaluate((st) => { location.hash = '#s=' + st + '&t=1'; }, st); await sleep(1200);
+  await order(g, 'green-curry'); const t2 = await last(g);
+  ok(t1.table === 1 && t2.table === 1 && t1.tableSess === t2.tableSess, `two orders on table 1 (${t1.no}, ${t2.no})`);
+  const inc = (s) => { const svc = Math.round(s * 0.1); return { svc, t: s + svc, vat: Math.round((s + svc) * 7 / 107 * 100) / 100 }; };
+  ok(t1.total === inc(t1.subtotal).t && t1.svc === inc(t1.subtotal).svc && !t1.vatAdded && Math.abs(t1.vat - inc(t1.subtotal).vat) < 0.01, `VAT included: ${t1.no} = ฿${t1.subtotal} + service ฿${t1.svc} = ฿${t1.total} (VAT ฿${t1.vat} inside)`);
+  await g.evaluate(() => document.querySelector('#phone .tabbar [data-v="table"]').click()); await sleep(1200);
+  ok(/Incl\. service charge/.test(await text(g, '#phone')), 'My table shows the service charge in the bill');
+  await g.evaluate(() => document.querySelector('#phone [data-a="mybill"]').click()); await sleep(500);
+  rt = await frameText(g);
+  const billTot = t1.total + t2.total;
+  ok(/Bill/.test(rt) && new RegExp(t1.no + ', ' + t2.no).test(rt) && /VAT 7% included/.test(rt) && new RegExp('Total\\s*฿' + billTot.toFixed(2).replace('.', '\\.')).test(rt.replace(/,/g, '')), `the guest sees the table bill online: both orders, total ฿${billTot}, VAT included`);
+  await g.screenshot({ path: '/tmp/bill-guest.png' });
+  // the store: Bill on the table, Close table, then the receipt says Paid
+  await owner.reload({ waitUntil: 'networkidle0' }); await sleep(1500); await view(owner, 's'); await sleep(600); await stab(owner, 'tables'); await sleep(2500);
+  await owner.evaluate(() => document.querySelector('[data-a="tbill"][data-v="1"]').click()); await sleep(500);
+  ok(/Not paid yet/.test(await frameText(owner)), 'the Tables tab opens table 1\'s bill: not paid yet');
+  await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
+  await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="1"]').click()); await sleep(300);
+  await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="1"]').click()); await sleep(2000);
+  const paidBill = await api('receipt?bill=' + st + '.1.' + t1.tableSess);
+  ok(paidBill.status === 200 && paidBill.json.orders.length === 2 && paidBill.json.orders.every((o) => !o.unpaid), 'after Close table the table\'s receipt link shows both orders paid');
+  await g.goto(BASE + '/receipt.html#bill=' + st + '.1.' + t1.tableSess, { waitUntil: 'networkidle0' }); await sleep(1500);
+  ok(/Receipt/.test(await text(g)) && /Paid/.test(await text(g)) && !/Not paid yet/.test(await text(g)), 'the guest\'s receipt page says Paid');
+  await g.screenshot({ path: '/tmp/receipt-guest.png' });
+  await stab(owner, 'sales'); await sleep(2000);
+  sv = await text(owner, '.sales');
+  ok(/At tables/.test(sv) && /Service charge ฿/.test(sv), 'the restaurant dashboard splits tables and takeaway and shows the service charge');
+  await owner.screenshot({ path: '/tmp/sales-rest.png' });
+
+  ok(!errors.length, 'no script errors ' + errors.join(' | '));
+  console.log(`${n - fails}/${n} sales checks passed`);
+  await browser.close(); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL  test crashed: ' + e.message); process.exit(1); });

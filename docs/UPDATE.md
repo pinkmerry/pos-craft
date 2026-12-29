@@ -55,6 +55,18 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.6.0 (Dec 29, 2026)
+- **Service charge and VAT.** Shop setup > Shop > *Service charge and VAT*: turn on a service charge (%), and say whether
+  your prices already include VAT, VAT is added on top, or the shop has no VAT. Add your Tax ID for receipts. Every order,
+  counter sale and table bill shows the lines, rounded to the baht.
+- **Online receipts.** Each order and each table bill has its own receipt page, with Print, Share link and a QR to keep it
+  on a phone. Customers open it from their order or *My table*; staff from the order card (Receipt or Bill), *Finished
+  today*, the Tables tab and the sales list. It says *Not paid yet* until the order is paid or the table is closed.
+- **Sales dashboard.** A new **Sales** tab on the store screen: Day, Week and Month (a calendar of days), sales, orders,
+  average order, still to pay, service charge and VAT, top items, how customers paid, and tables or takeaway
+  (restaurants) or LINE, web and counter (cafes). Tap a day to see its orders and their receipts. **Download CSV** for
+  your accountant.
+
 ### 0.5.2 (Dec 29, 2026)
 Fixes from a full restaurant test (three tables, two orders on one table, two takeaway orders):
 - The pickup TV (Takeaway screen) shows only takeaway orders. Table orders are served at the table, so they no longer appear there.

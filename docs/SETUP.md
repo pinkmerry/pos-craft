@@ -109,6 +109,17 @@ Lost a tablet? Under **Connected devices**, press **Remove**.
 
 The restaurant starts with a sample Thai menu. Change dishes and prices in the store's **Menu** tab.
 
+### Service charge, VAT and receipts
+
+ค่าบริการ ภาษีมูลค่าเพิ่ม และใบเสร็จ
+
+1. In **Shop setup > Shop and tables** (or **Shop**), under **Service charge and VAT**, turn on **Add a service charge**
+   and type the % (for example 10). Pick how VAT works: prices already include VAT (the usual Thai way, 7%), VAT added on
+   top, or no VAT. Type your Tax ID if you have one. The line under it shows an example, then press **Save changes**.
+2. Every receipt is online. Customers tap **Receipt** on their order, or **See the bill** under *My table*. Staff tap
+   **Receipt** or **Bill** on an order, or **Bill** on a table. Print it, or send the link in LINE.
+3. See your sales on the store screen's **Sales** tab: a calendar for the month, a week chart, or one day with every order.
+
 ### Add your staff
 
 เพิ่มพนักงาน: แต่ละคนเข้าระบบด้วยโทรศัพท์ของตัวเอง ไม่ต้องรู้รหัสผ่านเจ้าของร้าน

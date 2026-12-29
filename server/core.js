@@ -24,6 +24,8 @@
      GET  tables | POST table/close   staff: the tables, their codes and open sessions; close one after it paid
      POST table/call        a guest calls a server or asks for the bill · POST table/ack (staff) clears it
      POST password          owner: change password
+     GET  receipt?o=&k= | receipt?bill=<store>.<table>.<session>   an online receipt (one order, or a table's bill)
+     GET  sales?store=&from=&to=   staff: orders between two times, for the sales dashboard
      POST line/login        a customer signed in with LINE (LIFF): the server checks the ID token with LINE and gives
                             the phone a key that is the same on every phone this LINE account uses
      GET  line/customers    owner: customers who signed in with LINE
@@ -32,7 +34,7 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.5.2';
+export const VERSION = '0.6.0';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -59,7 +61,7 @@ async function hashPw(pw, salt) {
 
 /* what a customer phone may see of someone else's order: enough for the queue and wait time, nothing personal */
 const PRIVATE_ORDER = ['customer', 'memberId', 'note', 'addr', 'addrId', 'etax', 'group', 'pickupCode', 'phone', 'name', 'level',
-  'couponKey', 'couponId', 'ptsEarn', 'ptsUsed', 'ptsVal', 'pay', 'cancelWhy', 'refund', 'tel', 'email', 'lineName', 'rider'];
+  'couponKey', 'couponId', 'ptsEarn', 'ptsUsed', 'ptsVal', 'pay', 'cancelWhy', 'refund', 'tel', 'email', 'lineName', 'rider', 'rk'];
 function redactOrder(o) {
   if (!o || typeof o !== 'object') return o;
   const r = { ...o };
@@ -101,6 +103,12 @@ function cleanShop(x) {
     testPay: x.testPay !== false,
     /* a cafe takes pickup orders; a restaurant also has tables, each with its own QR. tableCode: customers type a
        4-digit code that staff give when seating, so a photo of the QR cannot be used to order from outside */
+    /* service charge (%, 0 = none) is added on top of the food; VAT is either included in menu prices (Thai default,
+       7%) or added on top. Both are worked out on each order and shown on the bill and receipt. taxId prints on receipts. */
+    serviceCharge: Math.max(0, Math.min(30, Math.round((+x.serviceCharge || 0) * 10) / 10)),
+    vatRate: x.vatRate === 0 || x.vatRate === '0' ? 0 : Math.max(0, Math.min(30, Math.round((Number.isFinite(+x.vatRate) && x.vatRate !== '' && x.vatRate != null ? +x.vatRate : 7) * 10) / 10)),
+    vatAdded: !!x.vatAdded,
+    taxId: String(x.taxId || '').replace(/[^0-9-]/g, '').slice(0, 20),
     kind: x.kind === 'restaurant' ? 'restaurant' : 'cafe',
     tables: x.kind === 'restaurant' ? Math.max(1, Math.min(MAX_TABLES, Math.floor(+x.tables) || 10)) : 0,
     tableCode: x.kind === 'restaurant' ? x.tableCode !== false : false,
@@ -323,6 +331,36 @@ export async function handle(req, env, store, opts = {}) {
     const t = (await store.get(k))?.data; if (!t) return fail(404, 'No such table');
     delete t.call; await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
     return json({ ok: true, ...t });
+  }
+  /* an online receipt: one order (its own receipt key, or the phone that placed it, or staff) or a table's whole bill
+     (the table session id is the key). Shows what a receipt shows, nothing about the customer. */
+  if (path === 'receipt' && method === 'GET') {
+    const shopI = (await store.get('shop/info'))?.data || {};
+    const head = { name: shopI.name || '', th: shopI.th || '', taxId: shopI.taxId || '', stores: (shopI.stores || []).map((x) => ({ id: x.id, name: x.name, area: x.area })), kind: shopI.kind || 'cafe', promptpay: shopI.promptpay || '', tableNames: (shopI.tableNames || []).map((t) => t.name) };
+    const slim = (o) => { const r = redactOrder(o); r.pay = o.pay; return r; };
+    const oid = String(url.searchParams.get('o') || '').slice(0, 80), k = String(url.searchParams.get('k') || '');
+    if (oid) {
+      const row = await store.get('orders/' + oid.replace(/[^A-Za-z0-9_.:-]/g, ''));
+      if (!row || row.deleted || !row.data) return fail(404, 'No such receipt.');
+      if (!(isStaff || (devOwner && row.owner === devOwner) || (row.data.rk && sameText(k, row.data.rk)))) return fail(403, 'This receipt link is not right.');
+      return json({ shop: head, orders: [slim(row.data)] });
+    }
+    const bill = String(url.searchParams.get('bill') || '').match(/^([a-z0-9-]{1,24})\.(\d{1,3})\.([a-f0-9]{16})$/);
+    if (bill) {
+      const os = (await store.list('orders')).map((r) => r.data).filter((o) => o && o.store === bill[1] && +o.table === +bill[2] && o.tableSess === bill[3] && o.status !== 'cancelled');
+      if (!os.length) return fail(404, 'No such bill.');
+      return json({ shop: head, orders: os.sort((a, b) => a.createdAt - b.createdAt).map(slim) });
+    }
+    return fail(400, 'Send o and k, or bill.');
+  }
+  /* sales for the dashboard: every order of a branch between two times (staff only) */
+  if (path === 'sales' && method === 'GET') {
+    if (!isStaff) return fail(403, 'Staff only');
+    const st = String(url.searchParams.get('store') || ''), from = +url.searchParams.get('from') || 0, to = +url.searchParams.get('to') || Date.now();
+    const os = (await store.list('orders')).map((r) => r.data).filter((o) => o && (!st || o.store === st) && o.createdAt >= from && o.createdAt < to);
+    return json(os.map((o) => ({ id: o.id, no: o.no, store: o.store, createdAt: o.createdAt, status: o.status, unpaid: !!o.unpaid, pay: o.pay, channel: o.channel,
+      fulfil: o.fulfil, table: o.table || null, tableSess: o.tableSess || null, subtotal: o.subtotal, discount: (o.discount || 0) + (o.ptsVal || 0), svc: o.svc || 0, vat: o.vat || 0,
+      vatAdded: !!o.vatAdded, total: o.total, items: (o.items || []).map((l) => ({ name: l.name, qty: l.qty, unit: l.unit })) })));
   }
   if (path === 'tables' && method === 'GET') {
     if (!isStaff) return fail(403, 'Staff only');

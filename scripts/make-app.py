@@ -492,6 +492,137 @@ rep2(" We email it after pickup.'", " ' + (TABLES && C.table ? 'We email it afte
 rep2("${loc ? esc(fmtKm(km(loc, s))) + ' · ' : ''}", "${loc && !C.scanned ? esc(fmtKm(km(loc, s))) + ' · ' : ''}")
 rep2(".paybar{position:absolute;left:0;right:0;bottom:0;", ".paybar{position:sticky;left:0;right:0;bottom:0;")
 rep2("<span class=\"smut\">${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + (", "<span class=\"smut\">${o.table ? esc(TL(o.table)) + ' · ' : ''}${o.unpaid ? '<b class=\"due\">to pay</b> · ' : ''}${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + (")
+# ---------- service charge and VAT, online receipts, sales dashboard (Dec 29) ----------
+rep2("if (TABLES) document.documentElement.classList.add('pc-rest');", r"""if (TABLES) document.documentElement.classList.add('pc-rest');
+/* the shop's service charge (%, on top) and VAT (% included in prices, or added on top), worked out on every order */
+const SHOPX = (REAL && PosCraftDB.shop) || {};
+const SVC = REAL ? Math.max(0, +SHOPX.serviceCharge || 0) : 0;
+const VATP = REAL && SHOPX.vatRate != null ? +SHOPX.vatRate : 7;
+const VATADD = REAL && !!SHOPX.vatAdded && VATP > 0;
+function charges(base) {
+  const svc = SVC ? Math.round(base * SVC / 100) : 0, pre = base + svc;
+  const vat = VATADD ? Math.round(pre * VATP / 100) : Math.round(pre * VATP / (100 + VATP) * 100) / 100;
+  return { svc, vat, total: VATADD ? pre + vat : pre };
+}
+const chargeLinesHTML = (svc, vat, cls) => `${svc ? `<div class="${cls}"><span>Service charge ${SVC}%</span><span>${baht(svc)}</span></div>` : ''}${VATADD && vat ? `<div class="${cls}"><span>VAT ${VATP}%</span><span>${baht(vat)}</span></div>` : ''}`;
+const rkey = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');""")
+rep2("  const total = Math.max(0, sub + fee - coupVal - ptsVal);", "  const ch = charges(Math.max(0, sub + fee - coupVal - ptsVal)), total = ch.total;")
+rep2("return { sub, fee, dist, inRange, coupKey, coupId: cp ? cp.id : null, coupVal, ptsVal, ptsUse: ptsVal * 10, total, earn };", "return { sub, fee, dist, inRange, coupKey, coupId: cp ? cp.id : null, coupVal, ptsVal, ptsUse: ptsVal * 10, total, earn, svc: ch.svc, vat: ch.vat };")
+rep2('<div class="line tot"><span>Total, VAT included</span><span>${baht(t.total)}</span></div>', '${chargeLinesHTML(t.svc, t.vat, \'line\')}<div class="line tot"><span>${VATADD ? \'Total\' : VATP ? \'Total, VAT included\' : \'Total\'}</span><span>${baht(t.total)}</span></div>')
+rep2("pickupCode: String(1000 + Math.floor(Math.random() * 9000)), pre: sched,", "pickupCode: String(1000 + Math.floor(Math.random() * 9000)), pre: sched, svc: t.svc || 0, vat: t.vat || 0, svcPct: SVC, vatPct: VATP, vatAdded: VATADD, rk: rkey(),")
+rep2("    const total = items.reduce((a, l) => a + l.unit * l.qty, 0);\n", "    const sub0 = items.reduce((a, l) => a + l.unit * l.qty, 0), ch = charges(sub0), total = ch.total;\n")
+rep2("subtotal: total, discount: 0, fee: 0, total, pay:", "subtotal: sub0, discount: 0, fee: 0, total, svc: ch.svc, vat: ch.vat, svcPct: SVC, vatPct: VATP, vatAdded: VATADD, rk: rkey(), pay:")
+rep2('  <div class="line tot"><span>Total</span><span>${baht(t)}</span></div>\n', '  ${(() => { const c = charges(t); return chargeLinesHTML(c.svc, c.vat, \'line\') + `<div class="line tot"><span>Total</span><span>${baht(c.total)}</span></div>`; })()}\n')
+# receipts: online, the same page for the customer and the shop
+rep2("function receiptModal(o) {\n", r"""function receiptFrame(hash, title) {
+  const url = new URL('receipt.html' + hash, location.href).href;
+  $('#modal').innerHTML = `<div class="modal" data-a="closemodal"><div class="mbox rcbox" data-stop="1"><button class="close" data-a="closemodal" aria-label="Close">✕</button><h3 style="margin:0 0 6px">${esc(title)}</h3><iframe id="rcf" title="${esc(title)}" src="receipt.html?embed=1${hash}"></iframe>
+    <div class="rcacts"><button class="btn" data-a="rcprint">Print</button><button class="btn ghost" data-a="rcshare" data-v="${esc(url)}">Share link</button><a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">Open</a></div><p class="small" id="rcmsg" style="text-align:center"></p></div></div>`;
+}
+const billHash = (st, n, sess) => '#bill=' + st + '.' + n + '.' + sess;
+function billModal(st, n, sess) { if (sess) receiptFrame(billHash(st, n, sess), TL(n) + ' · bill'); }
+function receiptModal(o) {
+  if (REAL) return receiptFrame('#o=' + o.id + '~' + (o.rk || ''), (o.unpaid ? 'Bill · ' : 'Receipt · ') + o.no);
+""")
+rep2("  callstaff: () => { C.sheet = { type: 'callstaff' }; renderC(); },", r"""  callstaff: () => { C.sheet = { type: 'callstaff' }; renderC(); },
+  rcprint: () => { const f = $('#rcf'); try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(f.src.replace('embed=1', 'print=1'), '_blank'); } },
+  rcshare: async (v) => { const m = $('#rcmsg'); try { if (navigator.share) { await navigator.share({ title: 'Receipt', url: v }); return; } } catch (e) { /* closed */ } try { await navigator.clipboard.writeText(v); if (m) m.textContent = 'Link copied. Send it in LINE or any chat.'; } catch (e) { if (m) m.textContent = v; } },
+  tbill: (v) => { const t = (ST.tables || []).find((x) => x.table === +v); if (t) billModal(ST.store, t.table, t.session); },
+  mybill: () => { if (C.table && C.tableSess) billModal(C.store, C.table, C.tableSess); },
+  salesview: (v) => { ST.sales.view = v; render(true); },
+  salesnav: (v) => { const s = ST.sales; s.at = salesShift(s.view, s.at, +v); render(true); },
+  salesday: (v) => { ST.sales.view = 'day'; ST.sales.at = +v; render(true); },
+  salescsv: () => { salesCSV(); },""")
+rep2('<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>', '${TABLES ? \'\' : `<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>`}${REAL ? `<button class="sbtn" data-a="receipt" data-v="${esc(o.id)}">${o.unpaid ? \'Bill\' : \'Receipt\'}</button>` : \'\'}')
+rep2('${done.map((o) => `<div class="tg" style="cursor:default">', '${done.map((o) => `<div class="tg" style="cursor:pointer" data-a="receipt" data-v="${esc(o.id)}" title="Receipt">')
+rep2("""<button class="sbtn" data-a="tpos" data-v="${t.table}">Add order</button>""", """<button class="sbtn" data-a="tpos" data-v="${t.table}">Add order</button>${os.length ? `<button class="sbtn" data-a="tbill" data-v="${t.table}">${due ? 'Bill' : 'Receipt'}</button>` : ''}""")
+rep2("""<button class="btn ghost block" data-a="go" data-v="menu" style="margin-top:8px">Order more</button>`}""", """<button class="btn ghost block" data-a="mybill" style="margin-top:8px">${due ? 'See the bill' : 'Receipt for the table'}</button><button class="btn ghost block" data-a="go" data-v="menu" style="margin-top:8px">Order more</button>`}""")
+rep2("${due && due !== tot ? `<div style=\"display:flex;justify-content:space-between\" class=\"small\"><span>Still to pay</span>", "${(() => { const sv = os.reduce((a, o) => a + (o.svc || 0), 0), va = os.reduce((a, o) => a + (o.vatAdded ? o.vat || 0 : 0), 0); return (sv ? `<div style=\"display:flex;justify-content:space-between\" class=\"small\"><span>Incl. service charge</span><span>${baht(sv)}</span></div>` : '') + (va ? `<div style=\"display:flex;justify-content:space-between\" class=\"small\"><span>Incl. VAT ${VATP}%</span><span>${baht(va)}</span></div>` : ''); })()}${due && due !== tot ? `<div style=\"display:flex;justify-content:space-between\" class=\"small\"><span>Still to pay</span>")
+# the sales dashboard: today, a calendar month, a week, a day; top items, payments, table or takeaway
+rep2("const inner = { tables: tablesHTML,", "const inner = { sales: salesHTML, tables: tablesHTML,")
+rep2("${tab('crm', REAL ? 'Members' : 'Members & CRM')}", "${tab('sales', 'Sales')}${tab('crm', REAL ? 'Members' : 'Members & CRM')}")
+rep2("async function closeTable(n) {", r"""const BKK = 7 * 3600e3, DAY = 864e5;
+const dayStart = (t) => Math.floor((t + BKK) / DAY) * DAY - BKK;
+const bkd = (t) => new Date(t + BKK);
+function salesRange(v) {
+  const d = dayStart(v.at);
+  if (v.view === 'day') return { from: d, to: d + DAY };
+  if (v.view === 'week') { const mon = d - ((bkd(d).getUTCDay() + 6) % 7) * DAY; return { from: mon, to: mon + 7 * DAY }; }
+  const x = bkd(d); return { from: Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1) - BKK, to: Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 1) - BKK };
+}
+function salesShift(view, at, n) {
+  if (view === 'day') return at + n * DAY;
+  if (view === 'week') return at + n * 7 * DAY;
+  const x = bkd(at); return Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 15) - BKK;
+}
+async function loadSales(rng, key) {
+  const s = ST.sales;
+  if (!REAL) { s.data = Object.values(S.orders).filter((o) => o.store === ST.store && o.createdAt >= rng.from && o.createdAt < rng.to); return; }
+  const r = await PosCraftDB.call('sales?store=' + encodeURIComponent(ST.store) + '&from=' + rng.from + '&to=' + rng.to).catch(() => null);
+  if (s.key !== key) return;
+  s.data = r && r.ok ? r.json : []; s.err = r && r.ok ? '' : ((r && r.json && r.json.error) || 'Could not load sales. Check the internet.');
+  s.at0 = Date.now(); render(true);
+}
+const PAYN = { cash: 'Cash', promptpay: 'PromptPay', counter: 'At the counter', card: 'Card', linepay: 'LINE Pay', wallet: 'Shop Wallet' };
+function salesSum(os) {
+  const ok = os.filter((o) => o.status !== 'cancelled'), paid = ok.filter((o) => !o.unpaid);
+  const sum = (a, f) => a.reduce((x, o) => x + (+f(o) || 0), 0);
+  return { n: ok.length, sales: sum(paid, (o) => o.total), due: sum(ok.filter((o) => o.unpaid), (o) => o.total), svc: sum(paid, (o) => o.svc), vat: sum(paid, (o) => o.vat != null ? o.vat : o.total * 7 / 107), cancelled: os.length - ok.length, ok, paid };
+}
+function salesHTML() {
+  ST.sales = ST.sales || { view: 'month', at: Date.now() };
+  const v = ST.sales, rng = salesRange(v), key = ST.store + '|' + rng.from + '|' + rng.to;
+  if (v.key !== key || (REAL && v.data && Date.now() - (v.at0 || 0) > 60000)) { v.key = key; if (!v.data || v.keyData !== key) v.data = null; v.keyData = key; loadSales(rng, key); if (!REAL) v.at0 = Date.now(); }
+  const os = v.data || [], T = salesSum(os);
+  const dfmt = (t, o) => bkd(t).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+  const title = v.view === 'day' ? dfmt(rng.from, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : v.view === 'week' ? dfmt(rng.from, { day: 'numeric', month: 'short' }) + ' – ' + dfmt(rng.to - DAY, { day: 'numeric', month: 'short', year: 'numeric' }) : dfmt(rng.from, { month: 'long', year: 'numeric' });
+  const byDay = new Map(); T.paid.forEach((o) => { const k = dayStart(o.createdAt); byDay.set(k, (byDay.get(k) || 0) + o.total); });
+  const nDay = new Map(); T.ok.forEach((o) => { const k = dayStart(o.createdAt); nDay.set(k, (nDay.get(k) || 0) + 1); });
+  const mxD = Math.max(1, ...byDay.values());
+  const today = dayStart(Date.now());
+  let chart = '';
+  if (v.view === 'month') {
+    const lead = (bkd(rng.from).getUTCDay() + 6) % 7, days = Math.round((rng.to - rng.from) / DAY);
+    chart = `<div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<b>${d}</b>`).join('')}${'<i></i>'.repeat(lead)}${Array.from({ length: days }, (_, i) => { const d = rng.from + i * DAY, s = byDay.get(d) || 0, n = nDay.get(d) || 0;
+      return `<button class="cday ${d === today ? 'now' : ''} ${d > today ? 'fut' : ''}" data-a="salesday" data-v="${d}" style="--h:${s ? (0.15 + 0.85 * s / mxD).toFixed(2) : 0}"><span>${i + 1}</span>${n ? `<b>${baht(s)}</b><small>${n} order${n > 1 ? 's' : ''}</small>` : ''}</button>`; }).join('')}</div>`;
+  } else if (v.view === 'week') {
+    chart = `<div class="wk">${Array.from({ length: 7 }, (_, i) => { const d = rng.from + i * DAY, s = byDay.get(d) || 0; return `<button data-a="salesday" data-v="${d}" class="${d === today ? 'now' : ''}"><i style="height:${Math.round(s / mxD * 100)}%"></i><b>${s ? baht(s) : '–'}</b><span>${dfmt(d, { weekday: 'short', day: 'numeric' })}</span></button>`; }).join('')}</div>`;
+  } else {
+    const hr = Array(24).fill(0); T.paid.forEach((o) => { hr[bkd(o.createdAt).getUTCHours()] += o.total; });
+    const lo = Math.min(10, ...hr.map((x, i) => (x ? i : 99))), hi = Math.max(21, ...hr.map((x, i) => (x ? i : -1))), mh = Math.max(1, ...hr);
+    chart = `<div class="wk hrs">${hr.slice(lo, hi + 1).map((s, i) => `<div><i style="height:${Math.round(s / mh * 100)}%"></i><b>${s ? baht(s) : ''}</b><span>${String(lo + i).padStart(2, '0')}</span></div>`).join('')}</div>`;
+  }
+  const items = new Map(); T.ok.forEach((o) => (o.items || []).forEach((l) => { const x = items.get(l.name) || { q: 0, s: 0 }; x.q += l.qty; x.s += l.unit * l.qty; items.set(l.name, x); }));
+  const top = [...items.entries()].sort((a, b) => b[1].s - a[1].s).slice(0, 6), mxI = Math.max(1, ...top.map((x) => x[1].s));
+  const pays = new Map(); T.paid.forEach((o) => { const k = PAYN[o.pay] || o.pay || 'Other'; pays.set(k, (pays.get(k) || 0) + o.total); });
+  const split = TABLES ? [['At tables', T.paid.filter((o) => o.table).reduce((a, o) => a + o.total, 0)], ['Takeaway', T.paid.filter((o) => !o.table).reduce((a, o) => a + o.total, 0)]]
+    : [['LINE', T.paid.filter((o) => o.channel === 'line').reduce((a, o) => a + o.total, 0)], ['Web', T.paid.filter((o) => o.channel === 'web').reduce((a, o) => a + o.total, 0)], ['Counter', T.paid.filter((o) => o.channel === 'pos').reduce((a, o) => a + o.total, 0)]];
+  const bars = (rows, mx) => rows.length ? rows.map(([k, s, sub]) => `<div class="sbar"><span>${esc(k)}${sub ? ` <small>${esc(sub)}</small>` : ''}</span><i style="width:${Math.round(s / Math.max(1, mx) * 100)}%"></i><b>${baht(s)}</b></div>`).join('') : '<p class="smut">Nothing yet.</p>';
+  const list = v.view === 'day' ? `<div class="panel"><h4>Orders (${os.length})</h4>${os.length ? os.slice().sort((a, b) => b.createdAt - a.createdAt).map((o) => `<div class="tg" style="cursor:pointer" data-a="receipt" data-v="${esc(o.id)}"><span><b>${esc(o.no)}</b> <span class="smut">${hm(o.createdAt)} · ${o.table ? esc(TL(o.table)) : TABLES ? 'Takeaway' : (o.channel === 'pos' ? 'Counter' : 'Pickup')} · ${esc((o.items || []).map((l) => l.qty + '× ' + l.name).join(', '))}</span></span><span class="smut">${o.status === 'cancelled' ? 'Cancelled' : (o.unpaid ? '<b class="due">to pay</b> · ' : '') + baht(o.total)} ›</span></div>`).join('') : '<p class="smut">No orders on this day.</p>'}</div>` : '';
+  const vb = (id, t) => `<button class="${v.view === id ? 'on' : ''}" data-a="salesview" data-v="${id}">${t}</button>`;
+  return `<div class="sales">
+    <div class="shd"><div class="seg">${vb('day', 'Day')}${vb('week', 'Week')}${vb('month', 'Month')}</div>
+      <div class="snav"><button class="sbtn" data-a="salesnav" data-v="-1" aria-label="Earlier">‹</button><b>${esc(title)}</b><button class="sbtn" data-a="salesnav" data-v="1" aria-label="Later">›</button></div>
+      <button class="sbtn" data-a="salesday" data-v="${today}">Today</button><button class="sbtn" data-a="salescsv">Download CSV</button></div>
+    ${v.err ? `<div class="snote">${esc(v.err)}</div>` : ''}${!v.data ? '<div class="empty">Loading sales…</div>' : ''}
+    <div class="kpi skpi"><div><b>${baht(T.sales)}</b><span>sales (paid)</span></div><div><b>${T.n}</b><span>orders</span></div><div><b>${T.paid.length ? baht(T.sales / T.paid.length) : '–'}</b><span>average order</span></div><div><b class="${T.due ? 'due' : ''}">${baht(T.due)}</b><span>still to pay</span></div></div>
+    <div class="smut" style="margin:6px 0 10px">${SVC ? `Service charge ${baht(T.svc)} · ` : ''}VAT ${VATP}%${VATADD ? ' added' : ' included'} ${baht(T.vat)}${T.cancelled ? ` · ${T.cancelled} cancelled` : ''}</div>
+    <div class="panel">${chart}</div>
+    <div class="sgrid"><div class="panel"><h4>Top items</h4>${bars(top.map(([k, x]) => [k, x.s, x.q + ' sold']), mxI)}</div>
+      <div class="panel"><h4>${TABLES ? 'Tables and takeaway' : 'Where orders came from'}</h4>${bars(split.filter((x) => x[1]), Math.max(...split.map((x) => x[1])))}<h4 style="margin-top:14px">How customers paid</h4>${bars([...pays.entries()], Math.max(0, ...pays.values()))}</div></div>
+    ${list}</div>`;
+}
+function salesCSV() {
+  const os = (ST.sales && ST.sales.data) || [];
+  const q = (x) => '"' + String(x ?? '').replace(/"/g, '""') + '"';
+  const rows = [['Date', 'Time', 'Order', TABLES ? 'Table' : 'Channel', 'Items', 'Subtotal', 'Service charge', 'VAT', 'Total', 'Paid', 'Paid with', 'Status']].concat(os.slice().sort((a, b) => a.createdAt - b.createdAt).map((o) => [
+    bkd(o.createdAt).toISOString().slice(0, 10), hm(o.createdAt), o.no, TABLES ? (o.table ? TL(o.table) : 'Takeaway') : o.channel, (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),
+    o.subtotal ?? '', o.svc || 0, o.vat != null ? o.vat : '', o.total, o.unpaid ? 'no' : 'yes', PAYN[o.pay] || o.pay || '', o.status]));
+  const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'sales-' + ST.store + '-' + bkd(salesRange(ST.sales).from).toISOString().slice(0, 10) + '-' + ST.sales.view + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function closeTable(n) {""")
+rep2(".kiosk .stage{padding:0}", ".kiosk .stage{padding:0} .rcbox{max-width:440px;width:calc(100% - 24px)} .rcbox iframe{width:100%;height:min(66vh,600px);border:0;border-radius:12px;background:#fff} .rcacts{display:flex;gap:8px;margin-top:8px} .rcacts .btn{flex:1;text-align:center;text-decoration:none;font-size:14px;padding:11px 6px;white-space:nowrap} .sales .shd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px} .sales .seg{display:flex;background:rgba(255,255,255,.06);border-radius:10px;padding:3px} .sales .seg button{padding:7px 14px;border-radius:8px;color:var(--s-mut);font-weight:600} .sales .seg button.on{background:var(--s-ink,#fff);color:#111} .sales .snav{display:flex;align-items:center;gap:8px;flex:1;min-width:220px} .sales .snav b{flex:1;text-align:center;font-size:16px} .skpi{grid-template-columns:repeat(4,1fr)} @media(max-width:640px){.skpi{grid-template-columns:repeat(2,1fr)}} .skpi .due,.sales .due{color:#e0a63a} .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px} .cal>b{font-size:11px;color:var(--s-mut);text-align:center} .cday{min-height:64px;border-radius:10px;border:1px solid var(--s-line);padding:6px;text-align:left;display:flex;flex-direction:column;gap:2px;background:rgba(76,175,122,var(--h));color:inherit} .cday span{font-size:12px;color:var(--s-mut)} .cday b{font-size:13px} .cday small{font-size:10.5px;color:var(--s-mut)} .cday.now{outline:2px solid #4caf7a} .cday.fut{opacity:.45} .wk{display:flex;gap:6px;align-items:flex-end;height:200px} .wk>*{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%;color:inherit;background:none;min-width:0} .wk i{display:block;width:100%;background:#4caf7a;border-radius:6px 6px 0 0;min-height:2px} .wk b{font-size:11px;white-space:nowrap} .wk span{font-size:11px;color:var(--s-mut);white-space:nowrap} .wk button.now span{color:#4caf7a;font-weight:700} .wk.hrs b{font-size:9.5px} .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media(max-width:760px){.sgrid{grid-template-columns:1fr}} .sbar{display:grid;grid-template-columns:minmax(0,1.2fr) 1fr auto;gap:8px;align-items:center;font-size:13px;margin:6px 0} .sbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .sbar small{color:var(--s-mut)} .sbar i{display:block;height:10px;border-radius:6px;background:#4caf7a;min-width:2px}")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
