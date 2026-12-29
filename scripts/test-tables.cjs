@@ -61,7 +61,7 @@ async function order(p, item) {
   ok(/not right/.test(await text(A, '#phone')), 'a wrong code is refused');
   await A.$eval('[data-f="tcode"]', (e) => { e.value = ''; }); await A.type('[data-f="tcode"]', code3); await tap(A, '[data-a="tablejoin"]'); await sleep(800);
   ok(!(await A.$('[data-f="tcode"]')) && await A.evaluate(() => !!__poscraft.C.tableSess), 'the right code opens the menu for table 3');
-  ok(/Pad Thai/.test(await text(A, '#phone')) && /Recommended/.test(await text(A, '#phone')) && !/Milk tea/.test(await text(A, '#phone')), 'the guest sees the restaurant menu (Recommended, Pad Thai), not the tea menu');
+  ok(/Pad Thai/.test(await text(A, '#phone')) && /Popular/.test(await text(A, '#phone')) && !/km/.test(await text(A, '#phone')) && !/Milk tea/.test(await text(A, '#phone')), 'the guest sees the restaurant menu (Popular, Pad Thai), not the tea menu or the branch distance');
   ok(/Table 3[\s\S]*Dine in[\s\S]*Call staff/.test(await text(A, '#phone')), 'a table bar shows Table 3 · Dine in with Call staff');
   await A.screenshot({ path: '/tmp/guest-menu.png' });
   const ck = await order(A, 'pad-thai');
