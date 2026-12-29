@@ -61,7 +61,10 @@ async function order(p, item) {
   ok(/not right/.test(await text(A, '#phone')), 'a wrong code is refused');
   await A.$eval('[data-f="tcode"]', (e) => { e.value = ''; }); await A.type('[data-f="tcode"]', code3); await tap(A, '[data-a="tablejoin"]'); await sleep(800);
   ok(!(await A.$('[data-f="tcode"]')) && await A.evaluate(() => !!__poscraft.C.tableSess), 'the right code opens the menu for table 3');
-  const ck = await order(A, 'jasmine-snow');
+  ok(/Pad Thai/.test(await text(A, '#phone')) && /Recommended/.test(await text(A, '#phone')) && !/Milk tea/.test(await text(A, '#phone')), 'the guest sees the restaurant menu (Recommended, Pad Thai), not the tea menu');
+  ok(/Table 3[\s\S]*Dine in[\s\S]*Call staff/.test(await text(A, '#phone')), 'a table bar shows Table 3 · Dine in with Call staff');
+  await A.screenshot({ path: '/tmp/guest-menu.png' });
+  const ck = await order(A, 'pad-thai');
   ok(/We bring your order to your table/.test(ck) && !/Pickup time/.test(ck), 'checkout says the order comes to table 3 (no pickup time)');
   const oA = await until(() => A.evaluate(() => Object.values(__poscraft.S.orders).find((o) => o.customer === PosCraftDB.me)));
   ok(oA && oA.table === 3 && !!oA.tableSess, 'order ' + (oA && oA.no) + ' carries table 3');
@@ -70,18 +73,44 @@ async function order(p, item) {
   const B = await device(browser, 'guest B', { width: 390, height: 844, isMobile: true, hasTouch: true });
   await B.goto(q3, { waitUntil: 'networkidle0' }); await sleep(1500);
   await B.type('[data-f="tcode"]', code3); await tap(B, '[data-a="tablejoin"]'); await sleep(800);
-  await order(B, 'oolong-milk');
+  await order(B, 'green-curry');
   const oB = await until(() => B.evaluate(() => Object.values(__poscraft.S.orders).find((o) => o.customer === PosCraftDB.me)));
   ok(oB && oB.table === 3 && oB.tableSess === oA.tableSess, 'guest B on another phone joins the same table bill');
+  // 5b. My table: both orders on one bill; Call staff
+  await A.evaluate(() => document.querySelector('#phone .tabbar [data-v="table"]').click()); await sleep(1200);
+  const mt = await text(A, '#phone');
+  ok(/your bill/.test(mt) && new RegExp(oA.no).test(mt) && new RegExp(oB.no).test(mt) && /Pad Thai/.test(mt) && /Green Curry/.test(mt), 'My table shows both orders on one bill (' + oA.no + ', ' + oB.no + ')');
+  await A.screenshot({ path: '/tmp/guest-mytable.png' });
+  await A.evaluate(() => document.querySelector('#phone [data-a="callstaff"]').click()); await sleep(500);
+  await tap(A, '[data-a="tcall"][data-v="waiter"]'); await sleep(800);
+  ok(/A server is on the way/.test(await text(A, '#phone')), 'Call staff: the guest sees "A server is on the way"');
   // 6. the store: TABLE 3 on the orders, the kitchen, and the Tables tab with the bill
   await owner.goto(BASE + '/#s=' + st, { waitUntil: 'networkidle0' }); await sleep(1500);
   await owner.evaluate(() => document.querySelector('[data-a="view"][data-v="s"]').click()); await sleep(800);
   ok(/TABLE 3/.test(await text(owner, '#spane')), 'the store orders show TABLE 3');
+  ok(await until(async () => /Table 3 is calling/.test(await text(owner, '#spane')), 12000), 'every store tab shows "Table 3 is calling"');
+  await owner.evaluate(() => document.querySelector('.callstrip [data-a="tack"]').click()); await sleep(1200);
+  ok(!/is calling/.test(await text(owner, '#spane')), 'staff tap Done and the call clears');
   await owner.evaluate(() => document.querySelector('[data-a="stab"][data-v="kds"]').click()); await sleep(600);
-  ok(/Table 3/.test(await text(owner, '#spane')), 'the kitchen screen shows Table 3');
+  ok(/Table 3/.test(await text(owner, '#spane')) && /Pad Thai/.test(await text(owner, '#spane')), 'the kitchen screen shows Table 3 and its dishes');
+  await owner.evaluate(() => document.querySelector('#spane [data-a="kitem"]').click()); await sleep(800);
+  ok(await owner.evaluate(() => !!document.querySelector('#spane .kit.done')), 'a cook taps a dish and it is crossed out as done');
+  await owner.evaluate(() => document.querySelector('[data-a="view"][data-v="t"]').click()); await sleep(1500);
+  ok(/Kitchen screen/.test(await text(owner, '.top')) && /Table 3/.test(await text(owner, '#tvbig')), 'the Order screen becomes the Kitchen screen with the table orders');
+  await owner.screenshot({ path: '/tmp/kitchen-wall.png' });
+  await owner.evaluate(() => document.querySelector('[data-a="view"][data-v="s"]').click()); await sleep(600);
+  // the counter orders for table 2, on its bill
+  await owner.evaluate(() => document.querySelector('[data-a="stab"][data-v="pos"]').click()); await sleep(1200);
+  await owner.select('[data-f="postable"]', '2'); await sleep(600);
+  await owner.evaluate(() => document.querySelector('[data-a="sitem"][data-v="som-tam"]').click()); await sleep(600);
+  await owner.evaluate(() => { const b = document.querySelector('[data-a="saddcart"],[data-a="addcart"]'); if (b) b.click(); }); await sleep(600);
+  await owner.evaluate(() => document.querySelector('[data-a="spay"][data-v="later"]').click()); await sleep(1500);
+  await owner.evaluate(() => { const m = document.querySelector('#modal [data-a="closemodal"]'); if (m) m.click(); });
+  const t2 = await owner.evaluate(() => Object.values(__poscraft.S.orders).find((o) => o.channel === 'pos' && o.table === 2));
+  ok(t2 && t2.unpaid && !!t2.tableSess, 'the counter puts an order on table 2\'s bill, to pay later');
   await owner.evaluate(() => document.querySelector('[data-a="stab"][data-v="tables"]').click()); await sleep(1500);
   const tt = await text(owner, '#spane');
-  ok(/Table 3[\s\S]*2 order\(s\)[\s\S]*to pay/.test(tt) && new RegExp('Code\\s*' + code3).test(tt), 'Tables tab: table 3 has 2 orders to pay and shows its code');
+  ok(/3[\s\S]*2 order\(s\)[\s\S]*to pay/.test(tt) && new RegExp('Code\\s*' + code3).test(tt), 'Tables tab: table 3 has 2 orders to pay and shows its code');
   // 7. Close table: two taps, the bill is marked paid, a new code
   await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="3"]').click()); await sleep(400);
   ok(/Tap again/.test(await text(owner, '#spane')), 'Close table asks for a second tap');

@@ -181,7 +181,7 @@ function showWizard() {
       if (p1.length < 8) return ($('#e').textContent = 'Use at least 8 characters.');
       if (p1 !== p2) return ($('#e').textContent = 'The two passwords are not the same.');
       $('#go').disabled = true;
-      const r = await call('setup', 'POST', { code: W.code, password: p1, device: 'Owner', shop: { name: W.name, th: W.th, stores: W.branches, promptpay: W.promptpay || '', testPay: W.testPay !== false, kind: W.kind || 'cafe', tables: W.tables, tableCode: W.tableCode !== false } });
+      const r = await call('setup', 'POST', { code: W.code, password: p1, device: 'Owner', shop: { name: W.name, th: W.th, stores: W.branches, promptpay: W.promptpay || '', testPay: W.testPay !== false, kind: W.kind || 'cafe', tables: W.tables, tableCode: W.tableCode !== false, tableNames: W.tableNames || [] } });
       $('#go').disabled = false;
       if (!r.ok) { $('#e').textContent = errOf(r); if (r.status === 403 && ST.needCode) { W.step = 1; setTimeout(showWizard, 1500); } return; }
       LS.setItem('pc-token', r.json.token); SHOP = r.json.shop; ME = { role: 'owner' }; W.step = 4; showWizard();
@@ -237,7 +237,7 @@ let pairTimer = null;
 async function showOwner() {
   W.branches = (SHOP && SHOP.stores || []).map((s) => ({ ...s })); W.name = SHOP && SHOP.name; W.th = SHOP && SHOP.th;
   W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
-  W.kind = (SHOP && SHOP.kind) || 'cafe'; W.tables = (SHOP && SHOP.tables) || 10; W.tableCode = !SHOP || SHOP.tableCode !== false;
+  W.kind = (SHOP && SHOP.kind) || 'cafe'; W.tables = (SHOP && SHOP.tables) || 10; W.tableCode = !SHOP || SHOP.tableCode !== false; W.tableNames = (SHOP && SHOP.tableNames) || [];
   show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p><div id="upd" class="mut"></div>
     <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">${SHOP && SHOP.kind === 'restaurant' ? 'Table and store QR posters' : 'Store QR posters'}</a></div></div>
   <div class="card" id="staffcard"><h2>Staff</h2><p class="mut">Add each person who works in the shop. They scan a code with their own phone or the shop tablet and get the store screens (orders, kitchen, counter, menu). Only you can change shop settings. Remove a person and all their devices are signed out.</p>
@@ -427,16 +427,34 @@ function kindHTML() {
     <div id="tblopts" style="${r ? '' : 'display:none'}">
       <label>How many tables? (1 to 100)<input id="stables" type="number" min="1" max="100" inputmode="numeric" value="${esc(W.tables || 10)}"></label>
       <label class="ck"><input type="checkbox" id="stcode" ${W.tableCode !== false ? 'checked' : ''}> Ask for a 4-digit table code (staff give it when they seat guests, so nobody can order from a photo of the QR at home)</label>
+      <details id="tnames" ${W.tnOpen ? 'open' : ''}><summary><b>Table names and zones</b> <span class="mut">(optional: name tables like A1 or Patio 2, and group them by zone)</span></summary>
+        <div class="mut" style="margin:6px 0">Leave a name empty to use its number. Zones group tables on the store's floor view, for example Inside, Terrace, Upstairs.</div>
+        <div id="tnrows">${tnRows()}</div></details>
+      <p class="mut">A restaurant starts with a sample Thai restaurant menu (starters, mains, noodles and rice, desserts, drinks). Change it on the store screen's <b>Menu</b> tab: add your dishes, prices and photos, hide what you don't sell.</p>
       <p class="mut">The QR stays on the table for every guest. All orders at a table go on one bill. After the guests pay, staff tap <b>Close table</b>, and the next scan starts a new bill${W.tableCode !== false ? ' with a new code' : ''}.</p>
     </div>`;
 }
+function tnRows() {
+  const n = Math.max(1, Math.min(100, Math.floor(+W.tables) || 10)), L = W.tableNames || [];
+  return Array.from({ length: n }, (_, i) => `<div class="row" style="gap:8px"><label style="flex:1">Table ${i + 1} name<input data-tn="${i}" value="${esc((L[i] && L[i].name && L[i].name !== String(i + 1)) ? L[i].name : '')}" placeholder="${i + 1}" maxlength="12"></label><label style="flex:1">Zone<input data-tz="${i}" value="${esc((L[i] && L[i].zone) || '')}" placeholder="Inside" maxlength="24" list="zlist"></label></div>`).join('')
+    + `<datalist id="zlist">${[...new Set(L.map((t) => t && t.zone).filter(Boolean))].map((z) => `<option value="${esc(z)}">`).join('')}</datalist>`;
+}
+function readNames() {
+  const rows = document.querySelectorAll('[data-tn]'); if (!rows.length) return;
+  const L = (W.tableNames || []).slice();
+  rows.forEach((e) => { const i = +e.dataset.tn; L[i] = { name: e.value.trim(), zone: (document.querySelector(`[data-tz="${i}"]`) || {}).value?.trim() || '' }; });
+  W.tableNames = L;
+}
 function bindKind() {
+  const tb = $('#stables'); if (tb) tb.onchange = () => { readNames(); W.tables = Math.max(1, Math.min(100, Math.floor(+tb.value) || 10)); $('#tnrows').innerHTML = tnRows(); };
+  const d = $('#tnames'); if (d) d.ontoggle = () => { W.tnOpen = d.open; };
   document.querySelectorAll('[name=skind]').forEach((x) => { x.onchange = () => { W.kind = x.value; $('#tblopts').style.display = x.value === 'restaurant' ? '' : 'none'; }; });
 }
 function readKind() {
   const k = document.querySelector('[name=skind]:checked'); W.kind = k ? k.value : 'cafe';
   if ($('#stables')) W.tables = Math.max(1, Math.min(100, Math.floor(+$('#stables').value) || 10));
   if ($('#stcode')) W.tableCode = $('#stcode').checked;
+  readNames(); if (W.tableNames) W.tableNames = W.tableNames.slice(0, W.tables);
 }
 function drawShopForm() {
   const host = $('#shopform'); if (!host) return;
@@ -455,7 +473,7 @@ function drawShopForm() {
   $('#saveshop').onclick = async () => {
     readBranches(); readPay(); readKind();
     if (W.promptpay && !/^(\d{10}|\d{13})$/.test(W.promptpay)) return ($('#eshop').textContent = 'A PromptPay number is a 10-digit mobile number or a 13-digit ID.');
-    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay, kind: W.kind, tables: W.tables, tableCode: W.tableCode });
+    const r = await call('shop', 'PUT', { ...SHOP, name: $('#sname').value.trim(), th: $('#sth').value.trim(), stores: W.branches, promptpay: W.promptpay, testPay: W.testPay, kind: W.kind, tables: W.tables, tableCode: W.tableCode, tableNames: W.tableNames || [] });
     if (!r.ok) return ($('#eshop').textContent = errOf(r));
     SHOP = r.json.shop; LS.setItem('pc-shop-cache', JSON.stringify(SHOP)); W.branches = SHOP.stores.map((s) => ({ ...s })); $('#hname').textContent = SHOP.name;
     drawShopForm(); $('#eshop').innerHTML = '<span class="ok">Saved. Devices pick it up the next time the app opens.</span>';

@@ -53,8 +53,10 @@ function storeUrl(base, id, table) {
   return base + '#s=' + encodeURIComponent(id) + (table ? '&t=' + table : '');
 }
 const svgOf = (url) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 4, scalable: true }); };
+const tn = (n) => (SHOP && SHOP.tableNames && SHOP.tableNames[n - 1] && SHOP.tableNames[n - 1].name) || String(n);
+const tz = (n) => (SHOP && SHOP.tableNames && SHOP.tableNames[n - 1] && SHOP.tableNames[n - 1].zone) || '';
 function tablePoster(s, n, url) {
-  return `<div class="poster tbl"><h1>${esc(SHOP.name)}</h1><h2 style="font-size:30pt;margin-top:3mm">Table ${n}</h2><div class="th">โต๊ะ ${n} · ${esc(s.name)}</div>
+  return `<div class="poster tbl"><h1>${esc(SHOP.name)}</h1><h2 style="font-size:30pt;margin-top:3mm">Table ${esc(tn(n))}</h2><div class="th">โต๊ะ ${esc(tn(n))}${tz(n) ? ' · ' + esc(tz(n)) : ''} · ${esc(s.name)}</div>
   <div class="tq" data-url="${esc(url)}">${svgOf(url)}</div><div class="cta">Scan to order · สแกนเพื่อสั่ง</div>
   <div class="th">${SHOP.tableCode ? 'Ask your server for the table code · ขอรหัสโต๊ะจากพนักงาน' : 'Your order comes to this table · อาหารเสิร์ฟที่โต๊ะ'}</div><div class="url">${esc(url)}</div></div>`;
 }
@@ -83,7 +85,7 @@ fetch('api/shop', { cache: 'no-store' }).then((r) => (r.ok && (r.headers.get('co
       SHOP = shop; document.querySelector('#one h1').textContent = shop.name;
       if (shop.kind === 'restaurant') {
         $('whatl').style.display = '';
-        $('what').innerHTML = `<option value="all">All ${shop.tables} tables</option>` + Array.from({ length: shop.tables }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('') + '<option value="store">Takeaway (pickup) poster</option>';
+        $('what').innerHTML = `<option value="all">All ${shop.tables} tables</option>` + Array.from({ length: shop.tables }, (_, i) => `<option value="${i + 1}">Table ${esc(tn(i + 1))}</option>`).join('') + '<option value="store">Takeaway (pickup) poster</option>';
         const t = new URLSearchParams(location.search).get('table'); if (t && +t >= 1 && +t <= shop.tables) $('what').value = t;
       }
       return shop.stores;

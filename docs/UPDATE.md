@@ -55,6 +55,22 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.5.0 (Dec 29, 2026)
+- **A restaurant now looks and works like a restaurant, on every side.** A cafe stays exactly as it was.
+- **Guests at a table:** after scanning the table QR they see a green bar with the table name, a restaurant menu
+  (Recommended, Starters, Mains, Noodles & rice, Desserts, Drinks), and a tab bar with **Menu, My table, Call staff, Me**.
+  **My table** shows every order at the table on one bill with its status, the total and what is still to pay.
+  **Call staff** has *Call a server* and *Ask for the bill*.
+- **Shop setup:** name each table and put it in a zone (Inside, Garden, Upstairs...). Posters use the names.
+- **Store screen, Tables tab:** a floor view grouped by zone. Each table shows Free, Cooking, Ready to serve, Eating,
+  Calling or Wants the bill, the minutes since it opened, its bill and its orders. Calls show at the top of every tab
+  until someone taps **Done**. **Add order** opens the counter for that table.
+- **Counter:** pick a table (or Takeaway) and tap **Add to the table's bill · pay later**.
+- **Kitchen:** the Kitchen tab and the Order screen (now called **Kitchen screen**, for a kitchen tablet or TV) show
+  each order as a ticket with the table name big, its age, and one line per dish. Cooks tap a dish when it is done, then
+  **Ready · serve to table**. Tickets turn red after 20 minutes.
+- A new restaurant starts with a sample Thai menu. Change it in the store's **Menu** tab.
+
 ### 0.4.0 (Dec 29, 2026)
 - **Restaurants with tables.** In Shop setup, pick *Restaurant with tables* and type how many tables. Each table gets
   its own QR poster (Shop setup > Table and store QR posters). Orders show the table number on the store, kitchen and

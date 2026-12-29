@@ -22,6 +22,7 @@
      GET  staff | POST staff | DELETE staff/<id>   owner: the shop's staff; each joins with a code made for them
      POST table/join        a customer at a restaurant table (with the table code, if the shop uses one)
      GET  tables | POST table/close   staff: the tables, their codes and open sessions; close one after it paid
+     POST table/call        a guest calls a server or asks for the bill · POST table/ack (staff) clears it
      POST password          owner: change password
      POST line/login        a customer signed in with LINE (LIFF): the server checks the ID token with LINE and gives
                             the phone a key that is the same on every phone this LINE account uses
@@ -31,7 +32,7 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 const SESSION_DAYS = 180;
@@ -102,7 +103,12 @@ function cleanShop(x) {
        4-digit code that staff give when seating, so a photo of the QR cannot be used to order from outside */
     kind: x.kind === 'restaurant' ? 'restaurant' : 'cafe',
     tables: x.kind === 'restaurant' ? Math.max(1, Math.min(MAX_TABLES, Math.floor(+x.tables) || 10)) : 0,
-    tableCode: x.kind === 'restaurant' ? x.tableCode !== false : false };
+    tableCode: x.kind === 'restaurant' ? x.tableCode !== false : false,
+    /* each table's name (what guests and staff see, like 5 or A1 or Patio 2) and its zone (Inside, Terrace…) */
+    tableNames: x.kind === 'restaurant' ? Array.from({ length: Math.max(1, Math.min(MAX_TABLES, Math.floor(+x.tables) || 10)) }, (_, i) => {
+      const t = Array.isArray(x.tableNames) ? x.tableNames[i] || {} : {};
+      return { name: String(t.name || '').replace(/\s+/g, ' ').trim().slice(0, 12) || String(i + 1), zone: String(t.zone || '').replace(/\s+/g, ' ').trim().slice(0, 24) };
+    }) : [] };
 }
 export const MAX_TABLES = 100;
 const tableKey = (st, n) => '_tables/' + String(st).replace(/[^a-z0-9-]/g, '') + '-' + n;
@@ -299,6 +305,24 @@ export async function handle(req, env, store, opts = {}) {
       }
     }
     return json({ ok: true, table: n, session: t.session });
+  }
+  /* a guest at a table calls a server or asks for the bill; staff see it on the floor view and tap Done */
+  if (path === 'table/call' && method === 'POST') {
+    const shop = (await store.get('shop/info'))?.data;
+    const st = String(body && body.store || ''), n = Math.floor(+(body && body.table)), kind = body && body.kind === 'bill' ? 'bill' : 'waiter';
+    if (!shop || shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
+    const k = tableKey(st, n), t = await tableDoc(store, st, n);
+    if (t.session !== String(body && body.session || '')) return fail(409, 'This table was closed. Scan the QR on the table again.', { tableClosed: true });
+    t.call = { kind, at: Date.now() };
+    await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
+    return json({ ok: true });
+  }
+  if (path === 'table/ack' && method === 'POST') {
+    if (!isStaff) return fail(403, 'Staff only');
+    const st = String(body && body.store || ''), n = Math.floor(+(body && body.table)), k = tableKey(st, n);
+    const t = (await store.get(k))?.data; if (!t) return fail(404, 'No such table');
+    delete t.call; await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
+    return json({ ok: true, ...t });
   }
   if (path === 'tables' && method === 'GET') {
     if (!isStaff) return fail(403, 'Staff only');

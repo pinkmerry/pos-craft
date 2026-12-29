@@ -27,7 +27,8 @@ Then follow the step-by-step guide, with what you see on each screen: **[docs/SE
 
 Pick the kind of shop at setup. A **cafe** takes orders ahead for pickup at the counter. A **restaurant** also has
 tables: each table has its own QR poster, every order shows the table number, all orders at a table go on one bill,
-and staff tap **Close table** after the guests pay. An optional 4-digit table code (given when seating) stops orders
+and staff tap **Close table** after the guests pay. Guests get a table bar, a restaurant menu, **My table** (the bill)
+and **Call staff**; staff get a floor view of tables and a kitchen screen where cooks tick off each dish. An optional 4-digit table code (given when seating) stops orders
 from a photo of the QR. Steps: [docs/SETUP.md](docs/SETUP.md#a-restaurant-with-tables).
 
 ## Put your shop online (no download, no computer needed)

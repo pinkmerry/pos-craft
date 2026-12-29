@@ -96,11 +96,18 @@ Lost a tablet? Under **Connected devices**, press **Remove**.
    Keep **Ask for a 4-digit table code** ticked unless every guest is seated by staff anyway.
 2. Press **Table and store QR posters** and print **All tables**. Put each poster (or a small stand) on its table.
    The QR never changes: it stays on the table for every guest.
+   Open **Table names and zones** first if you want names like *VIP* or zones like *Garden*; posters use them.
 3. When you seat guests, open the store screen's **Tables** tab and tell them the table's 4-digit code.
-4. Guests scan, type the code and order. They can order more any time, from any phone: it all goes on one bill, and
-   every order shows **TABLE 5** on the orders and kitchen screens.
-5. When they have paid, tap **Close table** twice on the Tables tab. Unpaid orders on the bill are marked paid, the bill
+4. Guests scan, type the code and order from the restaurant menu. They can order more any time, from any phone: it all
+   goes on one bill, which they see under **My table**. **Call staff** calls a server or asks for the bill; the call shows
+   at the top of every store tab until someone taps **Done**.
+5. In the kitchen, open **Kitchen screen** (top bar) on a tablet or TV. Each order is a ticket with the table name. Tap
+   a dish when it is cooked, then **Ready · serve to table**. Staff can also add an order for a table from the counter
+   (pick the table at the top of the ticket) or with **Add order** on the Tables tab.
+6. When they have paid, tap **Close table** twice on the Tables tab. Unpaid orders on the bill are marked paid, the bill
    ends and the table gets a new code for the next guests.
+
+The restaurant starts with a sample Thai menu. Change dishes and prices in the store's **Menu** tab.
 
 ### Add your staff
 
