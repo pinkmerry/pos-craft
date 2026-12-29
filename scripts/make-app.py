@@ -277,7 +277,7 @@ function tablesHTML() {
 async function closeTable(n) {
   n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 5000); return; }
   ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
-  for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid) putOrder({ ...o, unpaid: false, paidAt: Date.now() });
+  for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid || o.status !== 'done') putOrder({ ...o, unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } });
   const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
   if (r && r.ok) { ST.tablesGen = (ST.tablesGen || 0) + 1; ST.tables = ST.tables.map((x) => x.table === n ? r.json : x); ST.tablesAt = Date.now(); }
   render(true);
@@ -438,7 +438,7 @@ function posTableHTML() {
 }
 function kitchenRHTML(wall) {
   const sid = wall ? tvStore() : ST.store, now = Date.now();
-  const os = Object.values(S.orders).filter((o) => o.store === sid && (o.status === 'paid' || o.status === 'making')).sort((a, b) => a.createdAt - b.createdAt);
+  const today = new Date().toDateString(), os = Object.values(S.orders).filter((o) => o.store === sid && (o.status === 'paid' || o.status === 'making') && new Date(o.createdAt).toDateString() === today).sort((a, b) => a.createdAt - b.createdAt);
   if (!os.length) return `<div class="${wall ? 'kempty' : 'empty'}">No dishes to cook. New orders appear here by themselves.</div>`;
   return `<div class="kwall">${os.map((o) => { const age = Math.round((now - o.createdAt) / 60000), allDone = o.items.every((l) => l.done);
     return `<div class="kord ${o.status} ${age >= 20 ? 'late' : ''}"><div class="kh"><b>${o.table ? esc(TL(o.table)) : 'Takeaway'}</b><span>${esc(o.no)} · ${age} min</span></div>
@@ -464,6 +464,7 @@ rep2("const r = REVIEWS[(m.id.length + i) % REVIEWS.length];", "const RV = TABLE
 rep2("<button class=\"radio ${!C.straw ? 'on' : ''}\" data-a=\"straw\"><span class=\"r\"></span><span style=\"flex:1\"><b>No straw, please</b><div class=\"small\">Sip lid instead · +5 green points</div></span></button>", "${TABLES ? '' : `<button class=\"radio ${!C.straw ? 'on' : ''}\" data-a=\"straw\"><span class=\"r\"></span><span style=\"flex:1\"><b>No straw, please</b><div class=\"small\">Sip lid instead · +5 green points</div></span></button>`}")
 rep2("${C.cart.some(isSnack) ? `<button class=\"radio ${C.cutlery ? 'on' : ''}\" data-a=\"cutlery\">", "${C.cart.some(isSnack) && !(TABLES && C.table) ? `<button class=\"radio ${C.cutlery ? 'on' : ''}\" data-a=\"cutlery\">")
 rep2('<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button style="text-align:left" data-a="go" data-v="stores">', '<div class="card" ${TABLES && C.table ? \'hidden\' : \'\'}><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button style="text-align:left" data-a="go" data-v="stores">')
+rep2('<span class="small">orders ahead · ${ahead} cups</span>', '<span class="small">orders ahead${TABLES ? \'\' : \' · \' + ahead + \' cups\'}</span>')
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
