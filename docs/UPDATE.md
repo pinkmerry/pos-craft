@@ -55,6 +55,14 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.5.1 (Dec 29, 2026)
+- **Table orders from LINE:** a guest who scans a table QR inside LINE (or signs in with LINE first) stays at that table.
+  Before, LINE could drop the table from the link and the order came in as takeaway. Checkout now says
+  *Takeaway order* when the phone is not at a table, so a guest can scan the table QR first.
+- **A friendlier Shop setup:** your shop at a glance with buttons for the store, kitchen and customer screens, a
+  *Get your shop ready* checklist, and tabs for Shop and tables, Staff and devices, LINE, and Owner account.
+  Picture tiles for Cafe or Restaurant, and on/off switches.
+
 ### 0.5.0 (Dec 29, 2026)
 - **A restaurant now looks and works like a restaurant, on every side.** A cafe stays exactly as it was.
 - **Guests at a table:** after scanning the table QR they see a green bar with the table name, a restaurant menu

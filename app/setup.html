@@ -7,38 +7,79 @@
 <title>POS Craft · shop setup</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <style>
-  :root { --tea: #2f6b4f; --bg: #f4f1ea; --line: #ddd6c8; --mut: #5d6b62; --bad: #b3261e; }
+  :root { --tea: #2f6b4f; --tea2: #3f8a66; --soft: #e9f2ec; --bg: #f5f3ee; --line: #e4ded2; --mut: #66736b; --bad: #b3261e; --ink: #1d2a22; --warn: #a8651b; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "IBM Plex Sans Thai", "Noto Sans Thai", sans-serif; background: var(--bg); color: #1d2a22; }
-  header { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
-  header b { color: var(--tea); font-size: 18px; } header a { margin-left: auto; color: var(--tea); font-size: 14px; }
-  main { max-width: 640px; margin: 0 auto; padding: 16px; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
-  h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 17px; margin: 0 0 8px; } .th { color: var(--mut); font-size: 14px; }
-  p { line-height: 1.5; margin: 8px 0; } .mut { color: var(--mut); font-size: 14px; }
-  label { display: grid; gap: 4px; font-size: 14px; margin: 10px 0; }
-  input, select, textarea { font: inherit; font-size: 16px; padding: 10px; border: 1px solid #b9b2a4; border-radius: 10px; width: 100%; background: #fff; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "IBM Plex Sans Thai", "Noto Sans Thai", sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: linear-gradient(120deg, #24553f, #3f8a66); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  header .logo { width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.18); display: grid; place-items: center; flex: none; }
+  header b { font-size: 18px; } header .th { color: rgba(255,255,255,.8); }
+  header a { margin-left: auto; color: var(--tea); background: #fff; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; text-decoration: none; white-space: nowrap; }
+  .foot { text-align: center; font-size: 12px; color: #7d857f; margin: 18px 0 30px; } .foot a { color: var(--tea); }
+  main { max-width: 860px; margin: 0 auto; padding: 18px 16px; }
+  .card { background: #fff; border-radius: 18px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(30,40,30,.06), 0 6px 20px rgba(30,40,30,.05); }
+  h1 { font-size: 24px; margin: 0 0 6px; } h2 { font-size: 18px; margin: 0 0 8px; } .th { color: var(--mut); font-size: 14px; }
+  h3 { font-size: 15px; margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; } h3:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .ico { width: 30px; height: 30px; border-radius: 9px; background: var(--soft); color: var(--tea); display: inline-grid; place-items: center; flex: none; }
+  .ico svg { width: 18px; height: 18px; }
+  .sechead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; } .sechead h2 { margin: 0; }
+  p { line-height: 1.55; margin: 8px 0; } .mut { color: var(--mut); font-size: 14px; }
+  label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; margin: 12px 0; color: #34433a; }
+  input, select, textarea { font: inherit; font-size: 16px; font-weight: 400; padding: 11px 12px; border: 1.5px solid #d7d0c2; border-radius: 12px; width: 100%; background: #fcfbf8; color: var(--ink); }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--tea2); background: #fff; box-shadow: 0 0 0 3px rgba(63,138,102,.15); }
   textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; height: 160px; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .row3 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
-  .ck { display: flex; gap: 8px; align-items: center; } .ck input { width: auto; }
-  button, .btn { font: inherit; font-size: 16px; padding: 12px 18px; border: 0; border-radius: 12px; background: var(--tea); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; text-align: center; }
-  button.ghost, .btn.ghost { background: #fff; color: var(--tea); border: 1px solid var(--tea); }
-  button.small { padding: 7px 12px; font-size: 14px; } button.danger { background: #fff; color: var(--bad); border: 1px solid var(--bad); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .row3 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; gap: 0; } .row3 { grid-template-columns: 1fr 1fr; } }
+  .ck { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; } .ck input { width: auto; margin-top: 3px; }
+  .ck input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; background: #cfc8ba; border: 0; position: relative; flex: none; cursor: pointer; padding: 0; margin-top: 0; transition: background .15s; }
+  .ck input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .ck input[type=checkbox]:checked { background: var(--tea2); } .ck input[type=checkbox]:checked::after { left: 19px; }
+  button, .btn { font: inherit; font-size: 16px; font-weight: 600; padding: 12px 18px; border: 0; border-radius: 12px; background: var(--tea); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; text-align: center; }
+  button:hover, .btn:hover { filter: brightness(1.06); }
+  button.ghost, .btn.ghost { background: #fff; color: var(--tea); border: 1.5px solid #bcd3c5; }
+  button.small { padding: 7px 12px; font-size: 14px; } button.danger { background: #fff; color: var(--bad); border: 1.5px solid #e6b8b4; }
   button:disabled { opacity: .5; cursor: default; }
-  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-  .steps { display: flex; gap: 6px; margin: 4px 0 14px; } .steps span { flex: 1; height: 5px; border-radius: 3px; background: var(--line); } .steps span.on { background: var(--tea); }
-  .branch { border: 1px dashed var(--line); border-radius: 12px; padding: 4px 12px 10px; margin: 10px 0; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 18px; }
+  .steps span { font-size: 12px; color: var(--mut); padding-top: 8px; border-top: 4px solid var(--line); } .steps span.on { border-color: var(--tea2); color: var(--tea); font-weight: 600; }
+  .branch { border: 1.5px solid var(--line); border-radius: 14px; padding: 4px 14px 12px; margin: 10px 0; background: #fcfbf8; }
   .ok { color: var(--tea); font-weight: 600; } .err { color: var(--bad); font-size: 14px; min-height: 1em; }
   .qr { text-align: center; } .qr svg { width: 220px; height: 220px; } .code { font: 700 26px ui-monospace, Menlo, monospace; letter-spacing: 3px; }
-  .dev { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e7f0ea; color: var(--tea); }
+  .dev { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .pill { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--soft); color: var(--tea); font-weight: 600; }
+  .pill.warn { background: #fbefdc; color: var(--warn); }
   ol { padding-left: 20px; line-height: 1.6; }
+  details { border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 12px 0; background: #fcfbf8; } summary { cursor: pointer; }
+  /* choice tiles (cafe or restaurant) */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 4px; } @media (max-width: 560px) { .tiles { grid-template-columns: 1fr; } }
+  .tile { margin: 0; display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 2px solid var(--line); border-radius: 16px; cursor: pointer; font-weight: 400; background: #fff; }
+  .tile input { position: absolute; opacity: 0; pointer-events: none; width: 1px; }
+  .tile b { display: block; font-size: 16px; margin-bottom: 2px; color: var(--ink); } .tile span.mut { display: block; }
+  .tile:has(input:checked) { border-color: var(--tea2); background: var(--soft); box-shadow: 0 0 0 3px rgba(63,138,102,.12); }
+  .tile:has(input:focus-visible) { outline: 2px solid var(--tea2); }
+  .tile .ico { width: 42px; height: 42px; border-radius: 12px; background: #fff; } .tile .ico svg { width: 24px; height: 24px; }
+  .tblbox { background: #fcfbf8; border: 1.5px solid var(--line); border-radius: 14px; padding: 4px 14px 8px; margin-top: 12px; }
+  /* owner home */
+  .hero { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; } .hero h1 { margin: 0; } .hero .meta { flex: 1; min-width: 220px; }
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; } @media (max-width: 640px) { .quick { grid-template-columns: 1fr 1fr; } }
+  .quick a, .quick button { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border-radius: 14px; background: #fcfbf8; border: 1.5px solid var(--line); color: var(--ink); text-align: left; font-size: 14px; font-weight: 600; text-decoration: none; }
+  .quick a:hover, .quick button:hover { border-color: var(--tea2); filter: none; }
+  .quick small { font-weight: 400; color: var(--mut); font-size: 12px; }
+  .prog { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 8px 0 4px; } .prog i { display: block; height: 100%; background: linear-gradient(90deg, #3f8a66, #6fbf8f); border-radius: 999px; }
+  .todo { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .todo .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #cfc8ba; display: grid; place-items: center; flex: none; color: #fff; font-size: 14px; font-weight: 700; }
+  .todo.done .dot { background: var(--tea2); border-color: var(--tea2); } .todo .tx { flex: 1; } .todo .tx b { display: block; font-size: 15px; } .todo .tx span { font-size: 13px; color: var(--mut); }
+  .todo.done .tx b { color: var(--mut); }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0 10px; margin: 4px 0 8px; }
+  .tabs button { background: #fff; color: var(--ink); border: 1.5px solid var(--line); border-radius: 999px; padding: 9px 16px; font-size: 14px; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+  .tabs button.on { background: var(--tea); color: #fff; border-color: var(--tea); }
+  .tabs button svg { width: 16px; height: 16px; }
+  .sec[hidden] { display: none; }
 </style>
 </head>
 <body>
-<header><b id="hname">POS Craft</b><span class="th">shop setup · ตั้งค่าร้าน</span><a href="./">Open the app</a></header>
-<p style="text-align:center;font-size:12px;color:#777;margin:6px 0 0">POS Craft is free software (AGPL-3.0). <a href="https://github.com/pinkmerry/pos-craft">Source code</a></p>
+<header><span class="logo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/></svg></span><div><b id="hname">POS Craft</b><div class="th">Shop setup · ตั้งค่าร้าน</div></div><a href="./">Open the app</a></header>
 <main id="main"><div class="card"><p>Loading…</p></div></main>
+<p class="foot">POS Craft is free software (AGPL-3.0). <a href="https://github.com/pinkmerry/pos-craft">Source code</a></p>
 <script src="vendor/qrcode.js"></script>
 <script>
 'use strict';
@@ -106,7 +147,22 @@ function showDbError() {
 }
 
 /* ---------- first run: the setup wizard ---------- */
-function steps(n) { return `<div class="steps">${[1, 2, 3, 4].map((i) => `<span class="${i <= n ? 'on' : ''}"></span>`).join('')}</div>`; }
+function steps(n) { return `<div class="steps">${['Database', 'Your shop', 'Password', 'Ready'].map((t, i) => `<span class="${i < n ? 'on' : ''}">${i + 1} · ${t}</span>`).join('')}</div>`; }
+const IC = {
+  shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/>',
+  cup: '<path d="M5 8h12v5a6 6 0 0 1-12 0z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 2v3M12 2v3"/>',
+  table: '<path d="M3 8h18"/><path d="M5 8v12M19 8v12"/><path d="M8 8v5h8V8"/><path d="M7 4h10"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/>',
+  line: '<path d="M21 11c0-4.4-4-8-9-8s-9 3.6-9 8c0 4 3.2 7.3 7.6 7.9.6.1.8.5.6 1.2l-.2 1.3c0 .4.3.6.7.4 3-1.7 9.3-5.6 9.3-10.8z"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  pay: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+  screen: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  device: '<rect x="4" y="3" width="16" height="12" rx="2"/><path d="M2 19h20"/>',
+};
+const icon = (k) => `<span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg></span>`;
 function branchHTML(b, i) {
   return `<div class="branch" data-i="${i}">
     <div class="row"><label>Branch name<input data-k="name" value="${esc(b.name)}" placeholder="Siam Square"></label><label>Thai name (optional)<input data-k="th" value="${esc(b.th)}" placeholder="สยามสแควร์"></label></div>
@@ -147,12 +203,12 @@ function showWizard() {
       <label>Shop name (customers see this)<input id="sname" value="${esc(W.name || '')}" placeholder="My Tea Shop"></label>
       <label>Thai name (optional)<input id="sth" value="${esc(W.th || '')}" placeholder="ร้านชาของฉัน"></label>
       ${kindHTML()}
-      <h2 style="margin-top:16px">Your branch</h2><p class="mut">It gets its own QR code, order queue and pickup screen. You can change these later.</p>
+      <h3>${icon('pin')} Your branch</h3><p class="mut">It gets its own QR code, order queue and pickup screen. You can change these later.</p>
       ${W.branches.map(branchHTML).join('')}
       <p class="mut">The free version runs one branch. More branches come with POS Craft Pro.</p>
-      <h2 style="margin-top:16px">Payments</h2>
+      <h3>${icon('pay')} Payments</h3>
       <label>PromptPay number (optional: mobile number or 13-digit ID)<input id="spp" value="${esc(W.promptpay || '')}" inputmode="numeric" placeholder="0812345678"></label>
-      <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}> Test mode: show pretend payment screens so I can try ordering first</label>
+      <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}><span><b>Test mode</b><br><span class="mut">Show pretend payment screens so you can try ordering first.</span></span></label>
       <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
       <p class="err" id="e"></p><div class="actions"><button class="ghost" id="back">Back</button><button id="next">Next</button></div></div>`);
       const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; };
@@ -191,7 +247,7 @@ function showWizard() {
     show(`<div class="card">${steps(4)}<h1>Your shop is ready 🎉</h1><p class="th">ร้านพร้อมใช้งานแล้ว</p>
     <p>Next, connect the counter iPad, kitchen tablet and pickup TV, and print a QR poster for each branch.</p>
     <div class="actions"><button id="dash">Connect shop devices</button><a class="btn ghost" href="qr.html">Print store QR posters</a><button class="ghost" id="app">Open the store screen</button></div></div>`);
-    $('#dash').onclick = () => { showOwner(); setTimeout(() => $('#mk') && $('#mk').click(), 50); };
+    $('#dash').onclick = () => { W.sec = 'team'; showOwner(); setTimeout(() => $('#mk') && $('#mk').click(), 50); };
     $('#app').onclick = () => openApp();
   }
 }
@@ -238,23 +294,40 @@ async function showOwner() {
   W.branches = (SHOP && SHOP.stores || []).map((s) => ({ ...s })); W.name = SHOP && SHOP.name; W.th = SHOP && SHOP.th;
   W.promptpay = (SHOP && SHOP.promptpay) || ''; W.testPay = !SHOP || SHOP.testPay !== false;
   W.kind = (SHOP && SHOP.kind) || 'cafe'; W.tables = (SHOP && SHOP.tables) || 10; W.tableCode = !SHOP || SHOP.tableCode !== false; W.tableNames = (SHOP && SHOP.tableNames) || [];
-  show(`<div class="card"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1><p class="mut">Database: ${esc(ST.backendName)} · POS Craft ${esc(ST.version)}</p><div id="upd" class="mut"></div>
-    <div class="actions"><button id="store">Open the store screen</button><a class="btn ghost" href="qr.html">${SHOP && SHOP.kind === 'restaurant' ? 'Table and store QR posters' : 'Store QR posters'}</a></div></div>
-  <div class="card" id="staffcard"><h2>Staff</h2><p class="mut">Add each person who works in the shop. They scan a code with their own phone or the shop tablet and get the store screens (orders, kitchen, counter, menu). Only you can change shop settings. Remove a person and all their devices are signed out.</p>
-    <div class="row"><label style="flex:1">Name<input id="stname" placeholder="For example Ploy" autocomplete="off" maxlength="40"></label></div>
-    <div class="actions"><button id="staddbtn">Add staff and make a join code</button></div><p class="err" id="est"></p>
+  const R = SHOP && SHOP.kind === 'restaurant', L = (SHOP && SHOP.line) || {};
+  W.sec = W.sec || (location.hash.match(/^#(home|shop|team|line|acct)$/) || [])[1] || 'home'; W.printed = LS.getItem('pc-printed') === '1'; W.staffN = null; W.devN = null;
+  const tab = (id, ic, label) => `<button data-sec="${id}" class="${W.sec === id ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg>${label}</button>`;
+  show(`<div class="card"><div class="hero"><div class="meta"><h1>${esc(SHOP ? SHOP.name : 'Your shop')}</h1>
+      <p class="mut" style="margin:4px 0 0"><span class="pill">${R ? 'Restaurant · ' + (SHOP.tables || 0) + ' tables' : 'Cafe · pickup'}</span> <span class="pill ${SHOP && SHOP.testPay !== false ? 'warn' : ''}">${SHOP && SHOP.testPay !== false ? 'Payments: test mode' : 'Payments: live'}</span> <span class="pill">${L.liffId ? 'LINE login on' : 'LINE login off'}</span></p>
+      <p class="mut" style="margin:6px 0 0">POS Craft ${esc(ST.version)} · ${esc(ST.backendName)}</p><div id="upd" class="mut"></div></div></div>
+    <div class="quick">
+      <button id="store">${icon('screen')}Store screen<small>Orders, ${R ? 'tables, ' : ''}counter, menu</small></button>
+      <button id="kitchen">${icon('device')}${R ? 'Kitchen screen' : 'Order screen'}<small>${R ? 'For the kitchen tablet or TV' : 'Pickup numbers on a TV'}</small></button>
+      <button id="cust">${icon('phone')}Customer view<small>See what guests see</small></button>
+      <a href="qr.html">${icon('qr')}QR posters<small>${R ? 'One for each table' : 'For the counter'}</small></a>
+    </div></div>
+  <nav class="tabs">${tab('home', 'shop', 'Get started')}${tab('shop', R ? 'table' : 'cup', R ? 'Shop and tables' : 'Shop')}${tab('team', 'people', 'Staff and devices')}${tab('line', 'line', 'LINE')}${tab('acct', 'key', 'Owner account')}</nav>
+  <section class="sec" data-s="home"><div class="card"><div class="sechead">${icon('shop')}<h2>Get your shop ready</h2></div><p class="mut" id="todop">A few steps. Do them in any order.</p><div class="prog"><i id="todobar" style="width:0"></i></div><div id="todo"></div></div></section>
+  <section class="sec" data-s="shop"><div class="card"><div class="sechead">${icon(R ? 'table' : 'cup')}<h2>${R ? 'Shop, tables and payments' : 'Shop and payments'}</h2></div><div id="shopform"></div></div></section>
+  <section class="sec" data-s="team">
+  <div class="card" id="staffcard"><div class="sechead">${icon('people')}<h2>Staff</h2></div><p class="mut">Add each person who works in the shop. They scan a join code with their own phone or the shop tablet and get the store screens. Only you can change these settings. Remove a person and all their devices are signed out.</p>
+    <div class="row3" style="grid-template-columns:1fr auto"><label style="margin-bottom:0">Name<input id="stname" placeholder="For example Ploy" autocomplete="off" maxlength="40"></label><button id="staddbtn">Add staff</button></div><p class="err" id="est"></p>
     <div id="stlist" class="mut">Loading…</div></div>
-  <div class="card"><h2>Connect a shared device</h2><p class="mut">For a counter iPad, kitchen tablet or pickup TV that the whole team uses. Each code works once, for 15 minutes.</p>
-    <div id="pairbox"></div><div class="actions"><button id="mk">Make a code</button></div></div>
-  <div class="card"><h2>Connected devices</h2><div id="devs" class="mut">Loading…</div></div>
-  <div class="card"><h2>Shop and branch</h2><div id="shopform"></div></div>
-  <div class="card" id="line"><h2>LINE login and rich menu <span class="th">(optional)</span></h2><div id="lineform"></div></div>
-  <div class="card"><h2>Customers who signed in with LINE</h2><div id="lcust" class="mut">Turn on LINE login first.</div></div>
-  <div class="card"><h2>Owner password</h2><label>Current password<input id="op" type="password" autocomplete="current-password"></label>
+  <div class="card"><div class="sechead">${icon('device')}<h2>Shared shop devices</h2></div><p class="mut">For a counter iPad, kitchen tablet or pickup TV that the whole team uses. Each code works once, for 15 minutes.</p>
+    <div id="pairbox"></div><div class="actions"><button id="mk">Make a device code</button></div>
+    <h3>Connected devices</h3><div id="devs" class="mut">Loading…</div></div></section>
+  <section class="sec" data-s="line"><div class="card" id="line"><div class="sechead">${icon('line')}<h2>LINE login and rich menu <span class="th">(optional)</span></h2></div><div id="lineform"></div></div>
+  <div class="card"><h2>Customers who signed in with LINE</h2><div id="lcust" class="mut">Turn on LINE login first.</div></div></section>
+  <section class="sec" data-s="acct"><div class="card"><div class="sechead">${icon('key')}<h2>Owner password</h2></div><label>Current password<input id="op" type="password" autocomplete="current-password"></label>
     <label>New password (at least 8 characters)<input id="np" type="password" autocomplete="new-password"></label>
     <div class="actions"><button class="ghost" id="chpw">Change password</button></div><p class="err" id="epw"></p>
     <p class="mut">Changing it disconnects every other device, so they need a new code.</p></div>
-  <div class="actions" style="justify-content:center"><button class="danger" id="out">Sign out of this device</button></div>`);
+  <div class="actions" style="justify-content:center"><button class="danger" id="out">Sign out of this device</button></div></section>`);
+  const goSec = (id) => { W.sec = id; try { history.replaceState(null, '', location.pathname + (id === 'home' ? '' : '#' + id)); } catch (e) { /* keep */ } document.querySelectorAll('.sec').forEach((x) => { x.hidden = x.dataset.s !== id; }); document.querySelectorAll('.tabs [data-sec]').forEach((x) => x.classList.toggle('on', x.dataset.sec === id)); if (id === 'home') drawTodo(); };
+  document.querySelectorAll('.tabs [data-sec]').forEach((x) => { x.onclick = () => goSec(x.dataset.sec); });
+  W.goSec = goSec; goSec(W.sec);
+  $('#kitchen').onclick = () => openApp('t');
+  $('#cust').onclick = () => openApp('c');
   $('#store').onclick = () => openApp();
   $('#out').onclick = signOut;
   $('#mk').onclick = makeCode;
@@ -268,7 +341,29 @@ async function showOwner() {
     $('#est').textContent = ''; $('#stname').value = ''; await loadStaff(); staffCode(r.json.staff.id);
   };
   drawShopForm(); drawLine(); loadStaff(); loadDevices(); loadLineCustomers(); checkUpdate();
-  if (location.hash === '#line') setTimeout(() => { const el = $('#line'); if (el) el.scrollIntoView(); }, 50);
+}
+
+/* ---------- the owner's checklist ---------- */
+async function drawTodo() {
+  const host = $('#todo'); if (!host) return;
+  const R = SHOP && SHOP.kind === 'restaurant', L = (SHOP && SHOP.line) || {};
+  if (W.staffN == null) { const r = await call('staff'); W.staffN = r.ok ? r.json.length : 0; }
+  if (W.devN == null) { const r = await call('devices'); W.devN = r.ok ? r.json.filter((d) => !d.me).length : 0; }
+  const items = [
+    [!!(SHOP && SHOP.name && SHOP.stores && SHOP.stores.length), 'Name your shop and branch', 'Customers see these names. Add opening hours too.', 'shop', 'Edit shop'],
+    [!!(SHOP && SHOP.stores && SHOP.stores[0] && SHOP.stores[0].lat), 'Save your branch location', 'Lets customers find the nearest branch. Optional.', 'shop', 'Add location'],
+    R ? [!!(SHOP.tableNames && SHOP.tableNames.some((t) => t && (t.zone || (t.name && t.name !== '')))), 'Name your tables and zones', SHOP.tables + ' tables. Names and zones are optional, like VIP or Garden.', 'shop', 'Set up tables'] : null,
+    [!!W.printed, R ? 'Print a QR poster for each table' : 'Print the QR poster for the counter', 'Customers scan it to order. It never changes.', 'qr', 'Open posters'],
+    [SHOP && SHOP.testPay === false, 'Turn on real payments', SHOP && SHOP.promptpay ? 'Turn test mode off when you are ready to take real orders.' : 'Add your PromptPay number, then turn test mode off.', 'shop', 'Payments'],
+    [W.staffN > 0, 'Add your staff', 'Each person gets their own join code. No shared password.', 'team', 'Add staff'],
+    [W.devN > 0, 'Connect a shop tablet or TV', R ? 'For the counter and the kitchen screen.' : 'For the counter and the pickup screen.', 'team', 'Connect'],
+    [!!L.liffId, 'Connect LINE (optional)', 'Customers sign in with LINE and keep their member card.', 'line', 'Set up LINE'],
+  ].filter(Boolean);
+  const done = items.filter((x) => x[0]).length;
+  $('#todobar').style.width = Math.round(done / items.length * 100) + '%';
+  $('#todop').textContent = done === items.length ? 'All done. Your shop is ready.' : `${done} of ${items.length} done. Do them in any order.`;
+  host.innerHTML = items.map((x, i) => `<div class="todo ${x[0] ? 'done' : ''}"><span class="dot">${x[0] ? '✓' : ''}</span><div class="tx"><b>${esc(x[1])}</b><span>${esc(x[2])}</span></div>${x[0] ? '' : `<button class="small ghost" data-go="${i}">${esc(x[4])}</button>`}</div>`).join('');
+  host.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const it = items[+b.dataset.go]; if (it[3] === 'qr') { LS.setItem('pc-printed', '1'); location.href = 'qr.html'; } else W.goSec(it[3]); }; });
 }
 
 /* ---------- updates: compare this copy with the newest POS Craft on GitHub ---------- */
@@ -421,12 +516,14 @@ async function loadDevices() {
 /* cafe or restaurant: a restaurant also has tables, each with its own QR code */
 function kindHTML() {
   const r = W.kind === 'restaurant';
-  return `<h2 style="margin-top:16px">What kind of shop?</h2>
-    <label class="ck"><input type="radio" name="skind" value="cafe" ${r ? '' : 'checked'}> <span><b>Cafe or drinks shop</b> · customers order ahead and pick up at the counter</span></label>
-    <label class="ck"><input type="radio" name="skind" value="restaurant" ${r ? 'checked' : ''}> <span><b>Restaurant with tables</b> · each table gets its own QR code, and every order shows the table number</span></label>
-    <div id="tblopts" style="${r ? '' : 'display:none'}">
+  return `<h3>${icon('shop')} What kind of shop?</h3>
+    <div class="tiles">
+      <label class="tile"><input type="radio" name="skind" value="cafe" ${r ? '' : 'checked'}>${icon('cup')}<span><b>Cafe or drinks shop</b><span class="mut">Customers order ahead and pick up at the counter.</span></span></label>
+      <label class="tile"><input type="radio" name="skind" value="restaurant" ${r ? 'checked' : ''}>${icon('table')}<span><b>Restaurant with tables</b><span class="mut">Each table has its own QR code. Orders show the table and go on one bill.</span></span></label>
+    </div>
+    <div id="tblopts" class="tblbox" style="${r ? '' : 'display:none'}">
       <label>How many tables? (1 to 100)<input id="stables" type="number" min="1" max="100" inputmode="numeric" value="${esc(W.tables || 10)}"></label>
-      <label class="ck"><input type="checkbox" id="stcode" ${W.tableCode !== false ? 'checked' : ''}> Ask for a 4-digit table code (staff give it when they seat guests, so nobody can order from a photo of the QR at home)</label>
+      <label class="ck"><input type="checkbox" id="stcode" ${W.tableCode !== false ? 'checked' : ''}><span><b>Ask guests for a 4-digit table code</b><br><span class="mut">Staff tell guests the code when they seat them, so nobody can order from a photo of the QR at home.</span></span></label>
       <details id="tnames" ${W.tnOpen ? 'open' : ''}><summary><b>Table names and zones</b> <span class="mut">(optional: name tables like A1 or Patio 2, and group them by zone)</span></summary>
         <div class="mut" style="margin:6px 0">Leave a name empty to use its number. Zones group tables on the store's floor view, for example Inside, Terrace, Upstairs.</div>
         <div id="tnrows">${tnRows()}</div></details>
@@ -458,15 +555,15 @@ function readKind() {
 }
 function drawShopForm() {
   const host = $('#shopform'); if (!host) return;
-  host.innerHTML = `<label>Shop name<input id="sname" value="${esc(W.name || '')}"></label><label>Thai name<input id="sth" value="${esc(W.th || '')}"></label>
+  host.innerHTML = `<h3>${icon('shop')} Shop name</h3><div class="row"><label>Shop name (customers see this)<input id="sname" value="${esc(W.name || '')}"></label><label>Thai name (optional)<input id="sth" value="${esc(W.th || '')}"></label></div>
     ${kindHTML()}
-    ${W.branches.map(branchHTML).join('')}<p class="mut">The free version runs one branch. More branches come with POS Craft Pro.</p>
-    <p class="mut">A branch keeps its QR code when you rename it. Removing a branch stops its QR code from working.</p>
-    <h2 style="margin-top:16px">Payments</h2>
+    <h3>${icon('pin')} Branch</h3>
+    ${W.branches.map(branchHTML).join('')}<p class="mut">The free version runs one branch. More branches come with POS Craft Pro. A branch keeps its QR code when you rename it.</p>
+    <h3>${icon('pay')} Payments</h3>
     <label>PromptPay number (optional: mobile number or 13-digit ID)<input id="spp" value="${esc(W.promptpay || '')}" inputmode="numeric" placeholder="0812345678"></label>
-    <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}> Test mode: show pretend payment screens so I can try ordering first</label>
+    <label class="ck"><input type="checkbox" id="stest" ${W.testPay !== false ? 'checked' : ''}><span><b>Test mode</b><br><span class="mut">Show pretend payment screens so you can try ordering first.</span></span></label>
     <p class="mut">With test mode off, customers pay at the counter or scan your PromptPay QR, and each order shows <b>To pay</b> until staff tap <b>Mark paid</b>. You can switch this later in Shop setup or on the store screen (Admin).</p>
-    <div class="actions"><button id="saveshop">Save shop</button></div><p class="err" id="eshop"></p>`;
+    <div class="actions"><button id="saveshop">Save changes</button></div><p class="err" id="eshop"></p>`;
   const readPay = () => { W.promptpay = $('#spp').value.replace(/\D/g, ''); W.testPay = $('#stest').checked; };
   bindBranches(() => { W.name = $('#sname').value; W.th = $('#sth').value; readPay(); readKind(); drawShopForm(); });
   bindKind();

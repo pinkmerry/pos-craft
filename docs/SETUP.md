@@ -92,7 +92,7 @@ Lost a tablet? Under **Connected devices**, press **Remove**.
 
 ร้านอาหารที่มีโต๊ะ: แต่ละโต๊ะมี QR ของตัวเอง ออเดอร์จะแสดงเลขโต๊ะ
 
-1. In **Shop setup > Shop and branch**, pick **Restaurant with tables**, type how many tables you have and press **Save shop**.
+1. In **Shop setup > Shop and tables**, pick **Restaurant with tables**, type how many tables you have and press **Save changes**.
    Keep **Ask for a 4-digit table code** ticked unless every guest is seated by staff anyway.
 2. Press **Table and store QR posters** and print **All tables**. Put each poster (or a small stand) on its table.
    The QR never changes: it stays on the table for every guest.
@@ -113,7 +113,7 @@ The restaurant starts with a sample Thai menu. Change dishes and prices in the s
 
 เพิ่มพนักงาน: แต่ละคนเข้าระบบด้วยโทรศัพท์ของตัวเอง ไม่ต้องรู้รหัสผ่านเจ้าของร้าน
 
-1. In **Shop setup > Staff**, type the person's name and press **Add staff and make a join code**.
+1. In **Shop setup > Staff and devices**, type the person's name and press **Add staff**.
 2. They scan the QR with their own phone's camera (or the shop tablet they use) and tap the link. The store screen opens
    with their name at the top.
 3. A new phone later? Press **Join code** next to their name. Someone leaves? Press **Remove**: all their devices are

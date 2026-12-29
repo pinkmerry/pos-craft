@@ -219,7 +219,7 @@ async function serverRun(browser) {
   ok(!!paidNow, 'staff tap Mark paid and the order is paid');
 
   // 11. the owner removes the iPad; it loses the store screens
-  await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' });
+  await owner.goto(BASE + '/setup.html#team', { waitUntil: 'networkidle0' });
   await owner.waitForSelector('[data-rm]', { timeout: 8000 });
   ok((await owner.$$('#devs .dev')).length === 2, 'owner screen lists 2 devices (owner and the iPad)');
   owner.once('dialog', (d) => d.accept());
@@ -230,7 +230,7 @@ async function serverRun(browser) {
   await owner.shot('14-devices');
 
   // 11b. staff: the owner adds a person, their phone joins with the code made for them, and removing them signs it out
-  await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' }); await sleep(800);
+  await owner.goto(BASE + '/setup.html#team', { waitUntil: 'networkidle0' }); await sleep(800);
   await owner.type('#stname', 'Ploy'); await tap(owner, '#staddbtn');
   await owner.waitForSelector('[data-st] .stbox .code', { timeout: 8000 });
   const stUrl = await readQR(owner, '[data-st] .stbox svg');
@@ -242,7 +242,7 @@ async function serverRun(browser) {
   await until(() => ploy.evaluate(() => window.PosCraftDB && PosCraftDB.role === 'staff'));
   ok(await ploy.evaluate(() => PosCraftDB.role === 'staff' && PosCraftDB.name === 'Ploy'), "Ploy's phone joins as staff under her name");
   ok(await ploy.evaluate(() => fetch('api/staff', { headers: { authorization: 'Bearer ' + localStorage.getItem('pc-token') } }).then((r) => r.status)) === 403, 'staff cannot see or change the staff list');
-  await owner.goto(BASE + '/setup.html', { waitUntil: 'networkidle0' }); await sleep(800);
+  await owner.goto(BASE + '/setup.html#team', { waitUntil: 'networkidle0' }); await sleep(800);
   ok(/Ploy[\s\S]*1 device\(s\) signed in/.test(await text(owner, '#stlist')), 'the staff list shows Ploy with 1 device signed in');
   await owner.shot('14b-staff');
   owner.once('dialog', (d) => d.accept());
