@@ -200,7 +200,7 @@ rep2("${confirm}${locker}${pickupCode}${queue}${rider}${after}", "${LIVEPAY ? pa
 rep2("['Paid', 'Making', 'Ready', 'Picked up']", "[o.unpaid ? 'Ordered' : 'Paid', 'Making', 'Ready', 'Picked up']")
 rep2("  if (o.fulfil === 'delivery') b.push('DELIVERY');", "  if (o.unpaid) b.push('TO PAY ' + baht(o.total) + (o.pay === 'promptpay' ? ' · CHECK SLIP' : ''));\n  if (o.fulfil === 'delivery') b.push('DELIVERY');")
 rep2("""<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>""", """${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : ''}<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>""")
-rep2("  cancel: (v) => { const o = S.orders[v];", "  markpaid: (v) => { const o = S.orders[v]; if (o && o.unpaid) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); render(true); } },\n  paymode: () => { if (!PosCraftDB.isOwner()) return; if (!confirm(TESTPAY ? 'Turn test mode off? Customers will pay at the counter' + (PPID ? ' or by your PromptPay QR' : '') + ', and new orders show To pay until staff tap Mark paid.' : 'Turn test mode on? Customers see pretend payment screens again.')) return; PosCraftDB.call('shop', { method: 'PUT', body: { ...PosCraftDB.shop, testPay: !TESTPAY } }).then((r) => { if (r.ok) { localStorage.setItem('pc-shop-cache', JSON.stringify(r.json.shop)); location.reload(); } else alert((r.json && r.json.error) || 'Could not save'); }); },\n  cancel: (v) => { const o = S.orders[v];")
+rep2("  cancel: (v) => { const o = S.orders[v];", "  markpaid: (v) => { const o = S.orders[v]; if (o && o.unpaid) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); render(true); } },\n  paymode: () => { if (!PosCraftDB.isOwner()) return; if (!confirm(TESTPAY ? 'Turn test mode off? Customers will pay at the counter' + (PPID ? ' or by your PromptPay QR' : '') + ', and new orders show To pay until staff tap Mark paid.' : 'Turn test mode on? Customers see pretend payment screens again.')) return; PosCraftDB.call('shop').then((g) => PosCraftDB.call('shop', { method: 'PUT', body: { ...((g && g.ok && g.json && g.json.name) ? g.json : PosCraftDB.shop), testPay: !TESTPAY } })).then((r) => { if (r.ok) { localStorage.setItem('pc-shop-cache', JSON.stringify(r.json.shop)); location.reload(); } else alert((r.json && r.json.error) || 'Could not save'); }); },\n  cancel: (v) => { const o = S.orders[v];")
 rep2('<button class="card wallet" data-a="go" data-v="wallet">', '${LIVEPAY ? \'\' : `<button class="card wallet" data-a="go" data-v="wallet">')
 rep2('<span class="linkbtn">Top up ›</span></button>', '<span class="linkbtn">Top up ›</span></button>`}')
 rep2("col(['paid'], 'New · paid')", "col(['paid'], LIVEPAY ? 'New' : 'New · paid')")
@@ -251,7 +251,7 @@ const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store
 async function loadTables(force) {
   if (!TABLES || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
   ST.tablesBusy = true; const g = ST.tablesGen = ST.tablesGen || 0; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
-  if (r && r.ok && g === ST.tablesGen) { const key = JSON.stringify(r.json.map((t) => [t.session, t.call && t.call.at])); ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables' || key !== ST.tkey) render(true); ST.tkey = key; }
+  if (r && r.ok && g === ST.tablesGen) { const key = JSON.stringify(r.json.map((t) => [t.session, t.call && t.call.at])); ST.tables = r.json; ST.tablesAt = Date.now(); if (key !== ST.tkey || (ST.tab === 'tables' && Date.now() - (ST.tablesDrawn || 0) > 60000)) { ST.tablesDrawn = Date.now(); render(true); } ST.tkey = key; }
 }
 function tablesHTML() {
   loadTables();
@@ -276,7 +276,7 @@ function tablesHTML() {
   ${zones.map((z) => `${zones.length > 1 || z ? `<h4 class="sh4">${esc(z || 'Other tables')}</h4>` : ''}<div class="tgrid">${list.filter((t) => tZone(t.table) === z).map(card).join('')}</div>`).join('')}`;
 }
 async function closeTable(n) {
-  n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 5000); return; }
+  n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 8000); return; }
   ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
   for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid || o.status !== 'done') putOrder({ ...o, unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } });
   const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
@@ -288,7 +288,7 @@ rep2("else if (f === 'rtext')", "else if (f === 'tcode') { C.tcode = val.replace
 rep2("  joinverify: () => {", "  tablejoin: () => { tableJoin(C.tcode || ''); },\n  closetable: (v) => { closeTable(v); },\n  joinverify: () => {")
 # the table link
 rep2("C.splash = false; C.overlay = null; C.sheet = null; C.store = id; C.scanned = id; C.fulfil = 'pickup'; C.screen = 'menu';",
-     """C.splash = false; C.overlay = null; C.sheet = null; C.store = id; C.scanned = id; C.fulfil = 'pickup'; C.screen = 'menu';
+     """C.splash = false; C.overlay = null; C.sheet = null; C.store = id; C.scanned = id; C.fulfil = 'pickup'; C.screen = 'menu'; if (TABLES) C.cat = 'rec';
   const tm = location.hash.match(/[#&]t=(\\d{1,3})(?:&|$)/);
   if (TABLES && tm && +tm[1] >= 1 && +tm[1] <= TABLEN) {
     const n = +tm[1], sv = lsGet('pc-table', null);
@@ -478,6 +478,20 @@ rep2("  const m = location.hash.match(/^#s=([a-z0-9-]+)/i);\n  if (!m) return;",
   if (!m) return;""")
 rep2("  const tm = location.hash.match(/[#&]t=(\\d{1,3})(?:&|$)/);", "  const tm = hh.match(/[#&]t=(\\d{1,3})(?:&|$)/);")
 rep2("    ${when}\n", "    ${TABLES && !C.table ? `<div class=\"warn\"><b>Takeaway order</b>: you pick it up at the counter. Eating here? Scan the QR code on your table, so the order comes to the table.</div>` : ''}${when}\n")
+
+# restaurant fixes from the many-tables test (Dec 29)
+rep2("  const os = Object.values(S.orders).filter((o) => o.store === storeId && !(isLive(o) && staleOpen(o, now)));", "  const os = Object.values(S.orders).filter((o) => o.store === storeId && !(TABLES && o.table) && !(isLive(o) && staleOpen(o, now)));")
+rep2('<b>Brewing</b><span>กำลังชง</span></div><i data-t="nb">0</i></div><div class="note">Your cup fills as we make it</div>', '${TABLES ? \'<b>Cooking</b><span>กำลังทำ</span>\' : \'<b>Brewing</b><span>กำลังชง</span>\'}</div><i data-t="nb">0</i></div><div class="note">${TABLES ? \'We are cooking your order\' : \'Your cup fills as we make it\'}</div>')
+rep2("${n} cups ahead", "${n} ${TABLES ? 'dishes' : 'cups'} ahead", 3)
+rep2("As soon as possible<small>${queueCups(s.id)} cups ahead", "As soon as possible<small>${queueCups(s.id)} ${TABLES ? 'dishes' : 'cups'} ahead")
+rep2("x.left + ' cups left'", "x.left + (TABLES ? ' dishes left' : ' cups left')")
+rep2("${fmtMin(p.min)} min per cup", "${fmtMin(p.min)} min per ${TABLES ? 'dish' : 'cup'}")
+rep2("(d ? 'Delivered · enjoy!' : 'Enjoy your drinks')", "(d ? 'Delivered · enjoy!' : o.table ? 'Served · enjoy your meal' : TABLES ? 'Enjoy your meal' : 'Enjoy your drinks')")
+rep2("'Thanks for picking up!'", "(o.table ? 'Served. Enjoy your meal!' : 'Thanks for picking up!')")
+rep2(" We email it after pickup.'", " ' + (TABLES && C.table ? 'We email it after you pay.' : 'We email it after pickup.')")
+rep2("${loc ? esc(fmtKm(km(loc, s))) + ' · ' : ''}", "${loc && !C.scanned ? esc(fmtKm(km(loc, s))) + ' · ' : ''}")
+rep2(".paybar{position:absolute;left:0;right:0;bottom:0;", ".paybar{position:sticky;left:0;right:0;bottom:0;")
+rep2("<span class=\"smut\">${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + (", "<span class=\"smut\">${o.table ? esc(TL(o.table)) + ' · ' : ''}${o.unpaid ? '<b class=\"due\">to pay</b> · ' : ''}${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + (")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
@@ -522,3 +536,12 @@ stores = [{'id': i, 'name': n, 'th': t} for i, n, t in
           re.findall(r"\{ id: '([a-z0-9]+)', name: '([^']+)', th: '([^']+)'", m.group(1))]
 (out / 'stores.json').write_text(json.dumps(stores, ensure_ascii=False, indent=1) + '\n')
 print(f'app/index.html {len(h):,} bytes, {len(stores)} stores in app/stores.json')
+
+# check that the app's script still parses (a quote slip in a patch above would break every screen)
+import shutil, subprocess, tempfile
+if shutil.which('node'):
+    for i, body in enumerate(re.findall(r'<script[^>]*>([\s\S]*?)</script>', h)):
+        if len(body) < 300: continue
+        with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f: f.write(body)
+        r = subprocess.run(['node', '--check', f.name], capture_output=True, text=True)
+        if r.returncode: sys.exit('app script ' + str(i) + ' does not parse:\n' + r.stderr[:800])

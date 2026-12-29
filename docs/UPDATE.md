@@ -55,6 +55,16 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.5.2 (Dec 29, 2026)
+Fixes from a full restaurant test (three tables, two orders on one table, two takeaway orders):
+- The pickup TV (Takeaway screen) shows only takeaway orders. Table orders are served at the table, so they no longer appear there.
+- Restaurants say dishes, not cups: *Cooking* on the TV, *dishes ahead*, *dishes left*, *min per dish*, and *Enjoy your meal* when a table order is served.
+- Checkout: the Place order bar stays at the bottom of the screen while you scroll (cafes too).
+- Store: *Finished today* shows the table and *to pay* for served orders that are not paid yet.
+- The Tables tab no longer redraws every few seconds, so a tap is not lost, and *Close table* waits 8 seconds for the second tap.
+- Switching test mode in the store's Admin, or saving LINE settings, no longer overwrites newer shop settings (like table names) from an older open tab.
+- A scanned store QR no longer shows the distance to the branch.
+
 ### 0.5.1 (Dec 29, 2026)
 - **Table orders from LINE:** a guest who scans a table QR inside LINE (or signs in with LINE first) stays at that table.
   Before, LINE could drop the table from the link and the order came in as takeaway. Checkout now says

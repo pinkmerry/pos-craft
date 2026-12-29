@@ -126,6 +126,16 @@ async function order(p, item) {
   await A.type('[data-f="tcode"]', after.code); await tap(A, '[data-a="tablejoin"]'); await sleep(800);
   ok(await A.evaluate((s) => __poscraft.C.tableSess === s, after.session), 'with the new code, the next guests start a new bill');
   // 9. a cafe has no tables
+  // a takeaway guest in the same restaurant scans the store QR (no table): a pickup order, on the pickup TV; table orders are not
+  const E = await device(browser, 'takeaway guest', { width: 390, height: 844, isMobile: true, hasTouch: true });
+  await E.goto(BASE + '/#s=' + st, { waitUntil: 'networkidle0' }); await sleep(1500);
+  const eck = await order(E, 'mango-sticky');
+  ok(/Takeaway order/.test(eck) && /dishes ahead/.test(eck) && !/cups/.test(eck), 'a guest without a table sees "Takeaway order" and dish wording at checkout');
+  const eo = await E.evaluate(() => Object.values(__poscraft.S.orders).sort((a, b) => b.createdAt - a.createdAt)[0]);
+  ok(eo && !eo.table && eo.fulfil === 'pickup', 'the takeaway order ' + (eo && eo.no) + ' has no table');
+  await sleep(1500);
+  const tvm = await owner.evaluate((st) => { const m = __poscraft.tvModel(st); return { recv: m.recv.map((o) => o.no), tables: m.recv.concat(m.ready).some((o) => o.table) }; }, st);
+  ok(tvm.recv.includes(eo.no) && !tvm.tables, 'the pickup TV shows the takeaway order and no table orders (' + tvm.recv.join(', ') + ')');
   // a phone where LINE (or a LINE login) drops the #s=..&t=.. part of the address right after the scan still keeps the table
   const D = await device(browser, 'guest D (LINE drops the link)', { width: 390, height: 844, isMobile: true, hasTouch: true });
   await D.evaluateOnNewDocument(() => { addEventListener('DOMContentLoaded', () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); }); });

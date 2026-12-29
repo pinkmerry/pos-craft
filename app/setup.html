@@ -429,6 +429,7 @@ function drawLine() {
     </ol></details>` : ''}`;
   host.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (e) { prompt('Copy this:', b.dataset.copy); } }; });
   const save = async (line) => {
+    const fresh = await call('shop'); if (fresh.ok && fresh.json && fresh.json.name) SHOP = fresh.json;
     const r = await call('shop', 'PUT', { ...SHOP, line });
     if (!r.ok) return ($('#eline').textContent = errOf(r));
     SHOP = r.json.shop; LS.setItem('pc-shop-cache', JSON.stringify(SHOP)); drawLine(); loadLineCustomers();

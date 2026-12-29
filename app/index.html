@@ -151,7 +151,7 @@ h1,h2,h3,.num,.brand{font-family:Outfit,"IBM Plex Sans Thai",system-ui,sans-seri
 .radio.on .r{border:6px solid var(--tea)}
 .radio .pm{width:34px;height:24px;border-radius:5px;display:grid;place-items:center;font-size:10px;font-weight:800;color:#fff;flex:none}
 textarea,.inp{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:#fff;resize:none}
-.paybar{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:4}
+.paybar{position:sticky;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:4}
 .paybar .tot{flex:1;font-family:Outfit;font-weight:800;font-size:20px}
 .paybar .tot small{display:block;font-family:"IBM Plex Sans Thai";font-size:12px;color:var(--mut);font-weight:400}
 .warn{background:#fdf0dc;color:#7a4a00;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-bottom:12px}
@@ -879,7 +879,7 @@ const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store
 async function loadTables(force) {
   if (!TABLES || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
   ST.tablesBusy = true; const g = ST.tablesGen = ST.tablesGen || 0; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
-  if (r && r.ok && g === ST.tablesGen) { const key = JSON.stringify(r.json.map((t) => [t.session, t.call && t.call.at])); ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables' || key !== ST.tkey) render(true); ST.tkey = key; }
+  if (r && r.ok && g === ST.tablesGen) { const key = JSON.stringify(r.json.map((t) => [t.session, t.call && t.call.at])); ST.tables = r.json; ST.tablesAt = Date.now(); if (key !== ST.tkey || (ST.tab === 'tables' && Date.now() - (ST.tablesDrawn || 0) > 60000)) { ST.tablesDrawn = Date.now(); render(true); } ST.tkey = key; }
 }
 function tablesHTML() {
   loadTables();
@@ -970,7 +970,7 @@ if (TABLES) {
   const vt = document.getElementById('vb-t'); if (vt) vt.textContent = 'Kitchen screen';
 }
 async function closeTable(n) {
-  n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 5000); return; }
+  n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 8000); return; }
   ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
   for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid || o.status !== 'done') putOrder({ ...o, unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } });
   const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
@@ -1440,7 +1440,7 @@ function busyLevel(s, appCups) {
   if (S.cfg.paused[s.id]) return { k: 'hi', t: 'Not taking online orders' };
   if (S.cfg.busy[s.id]) return { k: 'hi', t: 'Very busy · drinks paused' };
   const n = queueCups(s.id, appCups), w = readyIn(s.id, 1);
-  return n >= 15 ? { k: 'hi', t: `Busy · ${n} cups ahead · ~${w} min` } : n >= 8 ? { k: 'mid', t: `Moderate · ${n} cups ahead · ~${w} min` } : { k: 'lo', t: `Quiet · ${n} cups ahead · ~${w} min` };
+  return n >= 15 ? { k: 'hi', t: `Busy · ${n} ${TABLES ? 'dishes' : 'cups'} ahead · ~${w} min` } : n >= 8 ? { k: 'mid', t: `Moderate · ${n} ${TABLES ? 'dishes' : 'cups'} ahead · ~${w} min` } : { k: 'lo', t: `Quiet · ${n} ${TABLES ? 'dishes' : 'cups'} ahead · ~${w} min` };
 }
 function couponValue(id, cart, sub, fee) {
   const c = COUPONS[id]; if (!c || S.cfg.coupOff[id]) return 0;
@@ -1696,7 +1696,7 @@ function notifyCustomer(o, was) {
   else if (o.status === 'ready' && d && was !== 'ready') msg = ['Your drinks are packed', 'We are finding a rider for order ' + o.no];
   else if (o.status === 'ready' && was !== 'ready') msg = [`Order ${o.no} is ready`, 'Show this number or your pickup code at the counter'];
   else if (o.status === 'delivering') msg = ['Your order is on the way', `${o.rider ? o.rider.name : 'The rider'} picked it up`];
-  else if (o.status === 'done' && was !== 'done') msg = [d ? 'Delivered. Enjoy your drinks!' : 'Thanks for picking up!', o.memberId ? `You earned ${o.ptsEarn} points. Tap to rate your order.` : 'Tap to rate your order'];
+  else if (o.status === 'done' && was !== 'done') msg = [d ? 'Delivered. Enjoy your drinks!' : (o.table ? 'Served. Enjoy your meal!' : 'Thanks for picking up!'), o.memberId ? `You earned ${o.ptsEarn} points. Tap to rate your order.` : 'Tap to rate your order'];
   else if (o.status === 'cancelled' && was !== 'cancelled') msg = [`Order ${o.no} was cancelled`, o.pay === 'wallet' ? 'The refund is back in your Shop Wallet' : 'Your refund is on its way to the original payment'];
   if (msg) pushNote(msg[0], msg[1], o.id);
 }
@@ -1817,7 +1817,7 @@ function menuHTML() {
   const s = curStore(), loc = myLoc(), open = isOpen(s);
   const n = C.cart.reduce((a, l) => a + l.qty, 0), tot = C.cart.reduce((a, l) => a + lineUnit(l) * l.qty, 0);
   const kc = C.cart.reduce((a, l) => a + lineKcal(l) * l.qty, 0);
-  return `<div class="menuhead" ${TABLES && C.table ? 'style="display:none"' : ''}><button class="st" data-a="go" data-v="stores" style="text-align:left"><b>${esc(s.name)} ›</b><span class="small">${autoPicked() && loc ? 'Nearest · ' : ''}${loc ? esc(fmtKm(km(loc, s))) + ' · ' : ''}${!open ? 'Closed now, pre-order' : C.fulfil === 'pickup' ? 'Ready in about ' + waitMin(s.id) + ' min' : 'Delivery 25–40 min'}</span></button>${REAL ? '' : `<div class="pf"><button class="${C.fulfil === 'pickup' ? 'on' : ''}" data-a="fulfil" data-v="pickup">Pickup</button><button class="${C.fulfil === 'delivery' ? 'on' : ''}" data-a="fulfil" data-v="delivery">Delivery</button></div>`}</div>
+  return `<div class="menuhead" ${TABLES && C.table ? 'style="display:none"' : ''}><button class="st" data-a="go" data-v="stores" style="text-align:left"><b>${esc(s.name)} ›</b><span class="small">${autoPicked() && loc ? 'Nearest · ' : ''}${loc && !C.scanned ? esc(fmtKm(km(loc, s))) + ' · ' : ''}${!open ? 'Closed now, pre-order' : C.fulfil === 'pickup' ? 'Ready in about ' + waitMin(s.id) + ' min' : 'Delivery 25–40 min'}</span></button>${REAL ? '' : `<div class="pf"><button class="${C.fulfil === 'pickup' ? 'on' : ''}" data-a="fulfil" data-v="pickup">Pickup</button><button class="${C.fulfil === 'delivery' ? 'on' : ''}" data-a="fulfil" data-v="delivery">Delivery</button></div>`}</div>
   <div class="msearch">${ICON.search}<input data-f="q" value="${esc(C.q)}" ${TABLES ? 'placeholder="Search the menu" aria-label="Search the menu"' : 'placeholder="Search drinks" aria-label="Search drinks"'}></div>
   ${C.group ? `<button class="groupbar" data-a="go" data-v="group">${ICON.group}<span style="flex:1"><b>Group order</b> · ${C.group.members.length} people · ${C.cart.length} items</span><span>Open ›</span></button>` : ''}
   ${S.cfg.paused[s.id] ? '<div class="warn mwarn">This store paused online orders for a short while. You can still browse.</div>' : S.cfg.busy[s.id] ? '<div class="warn mwarn">The store is very busy. Drinks are paused; bakery is still available.</div>' : ''}
@@ -1900,7 +1900,7 @@ function checkoutHTML() {
   const asapOk = open && C.day === 0;
   const when = TABLES && C.table ? `<div class="card"><h4>${TL(C.table)}</h4><div class="small">We bring your order to your table. Order more any time: it all goes on one bill for ${TL(C.table).toLowerCase()}.</div></div>` : C.fulfil === 'pickup'
     ? `<div class="card"><h4>Pickup time</h4><div class="pf daytabs"><button class="${C.day === 0 ? 'on' : ''}" data-a="day" data-v="0">Today</button><button class="${C.day === 1 ? 'on' : ''}" data-a="day" data-v="1">Tomorrow</button></div>
-       <div class="slots">${asapOk ? `<button class="chip ${C.slot === 'asap' ? 'on' : ''}" data-a="slot" data-v="asap" style="grid-column:span 3">As soon as possible<small>${queueCups(s.id)} cups ahead · ready about ${hm(Date.now() + waitMin(s.id) * 60000)}</small></button>` : ''}${sl.map((x) => `<button class="chip ${C.slot === x.t ? 'on' : ''}" data-a="slot" data-v="${x.t}" ${x.left < Math.max(myCups, 1) ? 'disabled' : ''}>${hm(x.t)}<small>${x.left < Math.max(myCups, 1) ? 'Full' : x.left + ' cups left'}</small></button>`).join('') || '<p class="small" style="grid-column:span 3">No more times today. Try tomorrow.</p>'}</div>
+       <div class="slots">${asapOk ? `<button class="chip ${C.slot === 'asap' ? 'on' : ''}" data-a="slot" data-v="asap" style="grid-column:span 3">As soon as possible<small>${queueCups(s.id)} ${TABLES ? 'dishes' : 'cups'} ahead · ready about ${hm(Date.now() + waitMin(s.id) * 60000)}</small></button>` : ''}${sl.map((x) => `<button class="chip ${C.slot === x.t ? 'on' : ''}" data-a="slot" data-v="${x.t}" ${x.left < Math.max(myCups, 1) ? 'disabled' : ''}>${hm(x.t)}<small>${x.left < Math.max(myCups, 1) ? 'Full' : x.left + (TABLES ? ' dishes left' : ' cups left')}</small></button>`).join('') || '<p class="small" style="grid-column:span 3">No more times today. Try tomorrow.</p>'}</div>
        ${s.locker ? `<div class="pf" style="margin-top:10px"><button class="${!C.locker ? 'on' : ''}" data-a="locker" data-v="0">At the counter</button><button class="${C.locker ? 'on' : ''}" data-a="locker" data-v="1">Pickup locker</button></div>${C.locker ? '<div class="small" style="margin-top:6px">We put your order in a locker and send you the code. No queue.</div>' : ''}` : ''}</div>`
     : `<div class="card"><h4>Deliver to</h4><button class="addrrow" data-a="sheet" data-v="addr"><span style="color:var(--tea)">${ICON.pin}</span><span style="flex:1"><b>${esc(addr().label)}</b><span class="small" style="display:block">${esc(addr().line)}</span><span class="small">${esc(addr().phone)}</span></span><span class="linkbtn">Change</span></button>
        <div class="small" style="margin-top:6px">${fmtKm(t.dist)} from ${esc(s.name)} · ${t.inRange ? 'arrives about ' + hm(Date.now() + (25 + Math.ceil(t.dist * 3) + waitMin(s.id)) * 60000) : 'outside delivery area'}</div></div>`;
@@ -1923,7 +1923,7 @@ function checkoutHTML() {
       ${LIVEPAY ? '' : pm('linepay', 'Rabbit LINE Pay', C.ch === 'line' ? 'Pay inside LINE' : 'Opens LINE to pay', '#06c755', 'PAY')}
       ${LIVEPAY ? '' : pm('card', 'Visa •••• 4242', 'Saved card · demo', '#1a1f71', 'VISA')}
       ${!LIVEPAY && m.joined && m.wallet < 300 ? '<button class="linkbtn" data-a="go" data-v="wallet">Top up Shop Wallet ›</button>' : ''}</div>
-    <div class="card"><button class="radio ${C.etax ? 'on' : ''}" data-a="etax" style="border:0"><span class="r"></span><span style="flex:1"><b>Full tax invoice (e-Tax)</b><div class="small">${m.taxProfile ? esc(m.taxProfile.name) + ' · sent to ' + esc(m.taxProfile.email) : 'For company expenses. We email it after pickup.'}</div></span></button></div>
+    <div class="card"><button class="radio ${C.etax ? 'on' : ''}" data-a="etax" style="border:0"><span class="r"></span><span style="flex:1"><b>Full tax invoice (e-Tax)</b><div class="small">${m.taxProfile ? esc(m.taxProfile.name) + ' · sent to ' + esc(m.taxProfile.email) : 'For company expenses. ' + (TABLES && C.table ? 'We email it after you pay.' : 'We email it after pickup.')}</div></span></button></div>
     <div class="card"><div class="line"><span>Items</span><span>${baht(t.sub)}</span></div>${C.fulfil === 'delivery' ? `<div class="line"><span>Delivery (${fmtKm(t.dist)})</span><span>${baht(t.fee)}</span></div>` : ''}${t.coupVal ? `<div class="line"><span>Coupon</span><span>−${baht(t.coupVal)}</span></div>` : ''}${t.ptsVal ? `<div class="line"><span>Points (${t.ptsUse})</span><span>−${baht(t.ptsVal)}</span></div>` : ''}<div class="line tot"><span>Total, VAT included</span><span>${baht(t.total)}</span></div>${m.joined ? `<div class="small">You'll earn ${t.earn} points${levelOf(m.life).mult > 1 ? ' (double points)' : ''} and ${cartCups(C.cart)} stamp(s)</div>` : '<div class="small">Members earn points on this order</div>'}</div>
   </div>
   <div class="paybar"><div class="tot">${baht(t.total)}<small>${TABLES && C.table ? 'Served at ' + TL(C.table).toLowerCase() : C.fulfil === 'pickup' ? (C.slot === 'asap' ? 'Pickup as soon as possible' : 'Pickup ' + dayLabel(C.slot) + ' ' + hm(C.slot)) + (C.locker ? ' · locker' : '') : 'Delivery to ' + esc(addr().label)}</small></div><button class="btn" data-a="${needLogin ? 'needlogin' : 'placepay'}" ${blockers.length || !C.cart.length || walletShort ? 'disabled' : ''}>${needLogin ? (LIVEPAY ? 'Log in to order' : 'Log in to pay') : (LIVEPAY ? 'Place order · ' + baht(t.total) : 'Pay ' + baht(t.total))}</button></div>`;
@@ -1967,7 +1967,7 @@ function orderHTML() {
   const sched = o.slot && o.slot !== 'asap';
   const eta = sched ? dayLabel(o.slot) + ' ' + hm(o.slot) : hm(readyAt(o));
   const cls = (o.status === 'ready' && !d) || (o.status === 'done') ? 'ready' : o.status === 'cancelled' ? 'cancel' : '';
-  const msg = { paid: sched ? 'Pre-order confirmed' : 'Order received', making: 'Your drinks are being made', ready: d ? (o.rider ? 'Rider is coming to the store' : 'Packed · finding a rider') : o.locker ? 'Waiting in locker ' + (o.lockerNo || '') : 'Your drinks are ready!', delivering: 'On the way to you', done: (d ? 'Delivered · enjoy!' : 'Enjoy your drinks') + (o.doneBy === 'customer' ? ' · you confirmed pickup' : o.doneBy === 'locker' ? ' · collected from locker' : ''), cancelled: 'Cancelled · ' + (o.pay === 'wallet' ? 'refunded to your wallet' : 'refund to original payment') }[o.status];
+  const msg = { paid: sched ? 'Pre-order confirmed' : 'Order received', making: 'Your drinks are being made', ready: d ? (o.rider ? 'Rider is coming to the store' : 'Packed · finding a rider') : o.locker ? 'Waiting in locker ' + (o.lockerNo || '') : 'Your drinks are ready!', delivering: 'On the way to you', done: (d ? 'Delivered · enjoy!' : o.table ? 'Served · enjoy your meal' : TABLES ? 'Enjoy your meal' : 'Enjoy your drinks') + (o.doneBy === 'customer' ? ' · you confirmed pickup' : o.doneBy === 'locker' ? ' · collected from locker' : ''), cancelled: 'Cancelled · ' + (o.pay === 'wallet' ? 'refunded to your wallet' : 'refund to original payment') }[o.status];
   let rider = '';
   if (d && o.rider && ['ready', 'delivering', 'done'].includes(o.status)) {
     const k = o.status === 'delivering' ? Math.min(0.95, (Date.now() - (o.times.delivering || Date.now())) / 40000) : o.status === 'done' ? 1 : 0;
@@ -2536,7 +2536,7 @@ function queueHTML() {
   const col = (sts, title) => { const l = os.filter((o) => sts.includes(o.status)); return `<div class="col"><h4><span>${title}</span><span>${l.length}</span></h4>${l.length ? l.map(ocHTML).join('') : '<div class="empty">Nothing here</div>'}</div>`; };
   const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
   return `${prepLine()}<div class="cols">${col(['paid'], LIVEPAY ? 'New' : 'New · paid')}${col(['making'], 'Making')}${col(['ready', 'delivering'], 'Ready · out')}</div>
-  <h4 class="sh4">Finished today</h4>${done.length ? `<div class="panel" style="padding:6px 12px">${done.map((o) => `<div class="tg" style="cursor:default"><span><b>${esc(o.no)}</b> <span class="smut">${esc(o.items.map((l) => l.qty + '× ' + l.name).join(', '))}</span></span><span class="smut">${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + ({ customer: ' · customer confirmed', locker: ' · from locker', auto: '', staff: '' }[o.doneBy] || '')}${o.rating ? ' · ' + '★'.repeat(o.rating.stars) : ''}</span></div>`).join('')}</div>` : '<div class="empty">No finished orders yet</div>'}`;
+  <h4 class="sh4">Finished today</h4>${done.length ? `<div class="panel" style="padding:6px 12px">${done.map((o) => `<div class="tg" style="cursor:default"><span><b>${esc(o.no)}</b> <span class="smut">${esc(o.items.map((l) => l.qty + '× ' + l.name).join(', '))}</span></span><span class="smut">${o.table ? esc(TL(o.table)) + ' · ' : ''}${o.unpaid ? '<b class="due">to pay</b> · ' : ''}${o.status === 'cancelled' ? 'Cancelled' : baht(o.total) + ({ customer: ' · customer confirmed', locker: ' · from locker', auto: '', staff: '' }[o.doneBy] || '')}${o.rating ? ' · ' + '★'.repeat(o.rating.stars) : ''}</span></div>`).join('')}</div>` : '<div class="empty">No finished orders yet</div>'}`;
 }
 function kdsHTML() {
   if (TABLES) return kitchenRHTML(false);
@@ -2700,7 +2700,7 @@ function setPrep(patch) {
 const fmtMin = (m) => (m % 1 ? m.toFixed(1) : String(m));
 function prepLine() {
   const p = prepOf(ST.store), w = readyIn(ST.store, 1);
-  return `<div class="prepline"><span>Making with <b>${p.n} ${prepWho(p)}</b> · ${fmtMin(p.min)} min per cup · new order ready in about <b>${w} min</b></span><button class="sbtn" data-a="stab" data-v="admin">Change</button></div>`;
+  return `<div class="prepline"><span>Making with <b>${p.n} ${prepWho(p)}</b> · ${fmtMin(p.min)} min per ${TABLES ? 'dish' : 'cup'} · new order ready in about <b>${w} min</b></span><button class="sbtn" data-a="stab" data-v="admin">Change</button></div>`;
 }
 function prepPanelHTML() {
   const p = prepOf(ST.store), who = prepWho(p), one = p.mode === 'machine' ? 'machine' : 'staff member';
@@ -3134,7 +3134,7 @@ const STORE_ACTIONS = {
   stab: (v) => { ST.tab = v; renderS(); },
   adv: (v) => { const o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { advance(o); render(true); } },
   markpaid: (v) => { const o = S.orders[v]; if (o && o.unpaid) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); render(true); } },
-  paymode: () => { if (!PosCraftDB.isOwner()) return; if (!confirm(TESTPAY ? 'Turn test mode off? Customers will pay at the counter' + (PPID ? ' or by your PromptPay QR' : '') + ', and new orders show To pay until staff tap Mark paid.' : 'Turn test mode on? Customers see pretend payment screens again.')) return; PosCraftDB.call('shop', { method: 'PUT', body: { ...PosCraftDB.shop, testPay: !TESTPAY } }).then((r) => { if (r.ok) { localStorage.setItem('pc-shop-cache', JSON.stringify(r.json.shop)); location.reload(); } else alert((r.json && r.json.error) || 'Could not save'); }); },
+  paymode: () => { if (!PosCraftDB.isOwner()) return; if (!confirm(TESTPAY ? 'Turn test mode off? Customers will pay at the counter' + (PPID ? ' or by your PromptPay QR' : '') + ', and new orders show To pay until staff tap Mark paid.' : 'Turn test mode on? Customers see pretend payment screens again.')) return; PosCraftDB.call('shop').then((g) => PosCraftDB.call('shop', { method: 'PUT', body: { ...((g && g.ok && g.json && g.json.name) ? g.json : PosCraftDB.shop), testPay: !TESTPAY } })).then((r) => { if (r.ok) { localStorage.setItem('pc-shop-cache', JSON.stringify(r.json.shop)); location.reload(); } else alert((r.json && r.json.error) || 'Could not save'); }); },
   cancel: (v) => { const o = S.orders[v]; if (o && !['done', 'cancelled'].includes(o.status)) { refundOrder(o, 'store'); render(true); } },
   label: (v) => { const o = S.orders[v]; if (o) labelModal(o); },
   scat: (v) => { ST.cat = v; renderS(); },
@@ -3199,7 +3199,7 @@ const minsTo = (t, now) => Math.max(1, Math.ceil((t - now) / 60000));
 const chName = (o) => (o.fulfil === 'delivery' ? 'Delivery' : o.channel === 'pos' ? 'Counter' : o.channel === 'web' ? 'Web' : 'LINE');
 /* pure: what the board shows for one store at one moment */
 function tvModel(storeId, now = Date.now()) {
-  const os = Object.values(S.orders).filter((o) => o.store === storeId && !(isLive(o) && staleOpen(o, now)));
+  const os = Object.values(S.orders).filter((o) => o.store === storeId && !(TABLES && o.table) && !(isLive(o) && staleOpen(o, now)));
   const at = (o, st) => (o.times && o.times[st]) || o.createdAt;
   const later = (o) => o.slot && o.slot !== 'asap' && o.slot - now >= 15 * 60000;
   const recv = os.filter((o) => o.status === 'paid' && !later(o)).sort((a, b) => sortT(a) - sortT(b));
@@ -3257,7 +3257,7 @@ function tvSkeleton(host) {
     <div class="mid">Find your number below<span>ดูหมายเลขออเดอร์ของคุณได้ที่นี่</span></div><span class="state" data-t="state"></span><span class="clk" data-t="clk"></span></div>
   <div class="tvm">
     <section class="tcol tc-recv"><div class="th">${TV_ICON.recv}<div><b>Order received</b><span>รับออเดอร์แล้ว</span></div><i data-t="nr">0</i></div><div class="note" data-t="pre"></div><div class="tlist" data-c="recv"></div></section>
-    <section class="tcol tc-brew"><div class="th">${TV_ICON.brew}<div><b>Brewing</b><span>กำลังชง</span></div><i data-t="nb">0</i></div><div class="note">Your cup fills as we make it</div><div class="tlist" data-c="brew"></div></section>
+    <section class="tcol tc-brew"><div class="th">${TV_ICON.brew}<div>${TABLES ? '<b>Cooking</b><span>กำลังทำ</span>' : '<b>Brewing</b><span>กำลังชง</span>'}</div><i data-t="nb">0</i></div><div class="note">${TABLES ? 'We are cooking your order' : 'Your cup fills as we make it'}</div><div class="tlist" data-c="brew"></div></section>
     <section class="tcol tc-ready"><div class="th">${TV_ICON.ready}<div><b>Ready to pick up</b><span>พร้อมรับ · แสดงเลขหรือโค้ดที่เคาน์เตอร์</span></div><i data-t="ng">0</i></div><div class="note" data-t="page"></div><div class="tlist" data-c="ready"></div></section>
   </div>
   <div class="tvf"><div class="lane"><h5>${REAL ? 'Just collected · รับแล้ว' : 'Delivery and just collected · เดลิเวอรี่และรับแล้ว'}</h5><div class="chips" data-c="low"></div></div>
@@ -3506,7 +3506,7 @@ function openStoreLink() {
   const id = m[1].toLowerCase();
   if (!STORES.some((s) => s.id === id)) return;
   VIEW = 'c';
-  C.splash = false; C.overlay = null; C.sheet = null; C.store = id; C.scanned = id; C.fulfil = 'pickup'; C.screen = 'menu';
+  C.splash = false; C.overlay = null; C.sheet = null; C.store = id; C.scanned = id; C.fulfil = 'pickup'; C.screen = 'menu'; if (TABLES) C.cat = 'rec';
   const tm = hh.match(/[#&]t=(\d{1,3})(?:&|$)/);
   if (TABLES && tm && +tm[1] >= 1 && +tm[1] <= TABLEN) {
     const n = +tm[1], sv = lsGet('pc-table', null);
