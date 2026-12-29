@@ -188,7 +188,7 @@ const realQR = (text) =>""")
 for m in ("wallet", "linepay", "card"):
     rep2("${pm('" + m + "', ", "${LIVEPAY ? '' : pm('" + m + "', ")
 rep2("${pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}",
-     "${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', C.table ? 'Pay when you finish' : 'Pay at the counter', C.table ? 'Cash or bank transfer, to your server or at the counter' : 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}")
+     "${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', C.table ? 'Scan with any Thai bank app, then show the slip to your server' : 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', C.table ? 'Pay when you finish' : 'Pay at the counter', C.table ? 'Cash or bank transfer, to your server or at the counter' : 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}")
 rep2("${m.joined && m.wallet < 300 ? '<button class=\"linkbtn\" data-a=\"go\" data-v=\"wallet\">Top up Shop Wallet ›</button>' : ''}",
      "${!LIVEPAY && m.joined && m.wallet < 300 ? '<button class=\"linkbtn\" data-a=\"go\" data-v=\"wallet\">Top up Shop Wallet ›</button>' : ''}")
 rep2("${needLogin ? 'Log in to pay' : 'Pay ' + baht(t.total)}", "${needLogin ? (LIVEPAY ? 'Log in to order' : 'Log in to pay') : (LIVEPAY ? 'Place order · ' + baht(t.total) : 'Pay ' + baht(t.total))}")
