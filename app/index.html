@@ -495,7 +495,7 @@ span.lvl{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px
 .tvhost.big{height:calc(100vh - 130px);height:calc(100dvh - 130px);min-height:260px}
 @media(max-width:999px){.tvhost.big{height:auto}.tvhost.big::before{content:"";display:block;padding-top:56.25%}}
 .kiosk .top,.kiosk .tbar{display:none}
-.kiosk .stage{padding:0} .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.tcard{background:var(--s-card);border:1px solid var(--s-line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.tcard.busy{border-color:#e0a63a}.tcard .h{display:flex;justify-content:space-between;align-items:baseline}.tcard .h b{font-size:18px}.tcard .tc b{font-size:20px;letter-spacing:3px}.tcard .sbtn.warnb{background:#b4452f;color:#fff}
+.kiosk .stage{padding:0} .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.tcard{background:var(--s-card);border:1px solid var(--s-line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.tcard.tbusy{border-color:#e0a63a}.tcard .h{display:flex;justify-content:space-between;align-items:baseline}.tcard .h b{font-size:18px}.tcard .tc b{font-size:20px;letter-spacing:3px}.tcard .sbtn.warnb{background:#b4452f;color:#fff}
 .kiosk .spane{height:100dvh;border-radius:0}
 .kiosk .tvhost.big{position:fixed;top:0;left:0;right:0;bottom:0;height:auto;border-radius:0;z-index:60;background:#000}
 .kiosk .tvhost.big::before{display:none}
@@ -831,8 +831,8 @@ function tableCodeSheetHTML() {
 const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && o.tableSess === sess && o.status !== 'cancelled');
 async function loadTables(force) {
   if (!TABLES || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
-  ST.tablesBusy = true; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
-  if (r && r.ok) { ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables') render(true); }
+  ST.tablesBusy = true; const g = ST.tablesGen = ST.tablesGen || 0; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
+  if (r && r.ok && g === ST.tablesGen) { ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables') render(true); }
 }
 function tablesHTML() {
   loadTables();
@@ -840,7 +840,7 @@ function tablesHTML() {
   if (!list.length) return '<div class="empty">Loading tables…</div>';
   return `<p class="smut" style="margin-top:0">Every order at a table goes on its bill. When the guests have paid, tap <b>Close table</b>: the bill ends and the next guests who scan start a new one${TCODE ? ' with a new code' : ''}. Print the table QR codes from Shop setup &gt; Table and store QR posters.</p>
   <div class="tgrid">${list.map((t) => { const os = tableBill(ST.store, t.table, t.session), tot = os.reduce((a, o) => a + o.total, 0), due = os.filter((o) => o.unpaid).reduce((a, o) => a + o.total, 0), cooking = os.filter((o) => ['paid', 'making', 'ready'].includes(o.status)).length;
-    return `<div class="tcard ${os.length ? 'busy' : ''}"><div class="h"><b>Table ${t.table}</b><span class="smut">${os.length ? os.length + ' order(s)' : 'Free'}</span></div>
+    return `<div class="tcard ${os.length ? 'tbusy' : ''}"><div class="h"><b>Table ${t.table}</b><span class="smut">${os.length ? os.length + ' order(s)' : 'Free'}</span></div>
     ${TCODE ? `<div class="tc">Code <b>${esc(t.code)}</b></div>` : ''}
     ${os.length ? `<div class="smut">Bill ${baht(tot)}${due ? ` · <b style="color:var(--amber,#e0a63a)">to pay ${baht(due)}</b>` : ' · paid'}${cooking ? ' · ' + cooking + ' in the kitchen' : ''}</div>` : '<div class="smut">No orders yet</div>'}
     <button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? (due ? 'Tap again: mark paid and close' : 'Tap again to close') : 'Close table'}</button></div>`; }).join('')}</div>`;
@@ -850,7 +850,7 @@ async function closeTable(n) {
   ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
   for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid) putOrder({ ...o, unpaid: false, paidAt: Date.now() });
   const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
-  if (r && r.ok) ST.tables = ST.tables.map((x) => x.table === n ? r.json : x);
+  if (r && r.ok) { ST.tablesGen = (ST.tablesGen || 0) + 1; ST.tables = ST.tables.map((x) => x.table === n ? r.json : x); ST.tablesAt = Date.now(); }
   render(true);
 }
 const PPID = (REAL && PosCraftDB.shop && PosCraftDB.shop.promptpay) || '';
@@ -865,8 +865,8 @@ function promptPayPayload(id, amount) {
 }
 function payDueHTML(o) {
   if (!o.unpaid || o.status === 'cancelled') return '';
-  if (o.pay === 'promptpay' && PPID) return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} · PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, o.total))}</div><p class="small">Scan with any Thai bank app, pay, then show the slip at the counter when you pick up order ${esc(o.no)}.</p></div>`;
-  return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} at the counter</h4><p class="small">Pay with cash or a bank transfer when you pick up order ${esc(o.no)}.</p></div>`;
+  if (o.pay === 'promptpay' && PPID) return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} · PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, o.total))}</div><p class="small">Scan with any Thai bank app, pay, then show the slip ${o.table ? 'to your server' : 'at the counter when you pick up order ' + esc(o.no)}.</p></div>`;
+  return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)}${o.table ? '' : ' at the counter'}</h4><p class="small">${o.table ? 'Pay your server or at the counter when you finish. Everything at table ' + o.table + ' is on one bill.' : 'Pay with cash or a bank transfer when you pick up order ' + esc(o.no) + '.'}</p></div>`;
 }
 function payModePanel() {
   const own = PosCraftDB.isOwner();
@@ -1790,14 +1790,14 @@ function checkoutHTML() {
       ${m.joined ? `<button class="radio ${C.usePts ? 'on' : ''}" data-a="usepts" ${m.points < 100 ? 'disabled' : ''}><span class="r"></span><span style="flex:1"><b>Use points</b><div class="small">${m.points} points · 100 points = ฿10, up to 30% of the order</div></span><span class="price" style="font-size:14px;color:var(--red)">${t.ptsVal ? '−' + baht(t.ptsVal) : ''}</span></button>` : ''}</div>
     <div class="card"><h4>Pay with</h4>
       ${LIVEPAY ? '' : pm('wallet', 'Shop Wallet', m.joined ? 'Balance ' + baht(m.wallet) + (m.wallet < t.total ? ' · not enough, top up first' : '') : 'Join to use the wallet', '#1f5a43', 'PAY', !m.joined || m.wallet < t.total)}
-      ${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', 'Pay at the counter', 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}
+      ${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', C.table ? 'Pay when you finish' : 'Pay at the counter', C.table ? 'Cash or bank transfer, to your server or at the counter' : 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}
       ${LIVEPAY ? '' : pm('linepay', 'Rabbit LINE Pay', C.ch === 'line' ? 'Pay inside LINE' : 'Opens LINE to pay', '#06c755', 'PAY')}
       ${LIVEPAY ? '' : pm('card', 'Visa •••• 4242', 'Saved card · demo', '#1a1f71', 'VISA')}
       ${!LIVEPAY && m.joined && m.wallet < 300 ? '<button class="linkbtn" data-a="go" data-v="wallet">Top up Shop Wallet ›</button>' : ''}</div>
     <div class="card"><button class="radio ${C.etax ? 'on' : ''}" data-a="etax" style="border:0"><span class="r"></span><span style="flex:1"><b>Full tax invoice (e-Tax)</b><div class="small">${m.taxProfile ? esc(m.taxProfile.name) + ' · sent to ' + esc(m.taxProfile.email) : 'For company expenses. We email it after pickup.'}</div></span></button></div>
     <div class="card"><div class="line"><span>Items</span><span>${baht(t.sub)}</span></div>${C.fulfil === 'delivery' ? `<div class="line"><span>Delivery (${fmtKm(t.dist)})</span><span>${baht(t.fee)}</span></div>` : ''}${t.coupVal ? `<div class="line"><span>Coupon</span><span>−${baht(t.coupVal)}</span></div>` : ''}${t.ptsVal ? `<div class="line"><span>Points (${t.ptsUse})</span><span>−${baht(t.ptsVal)}</span></div>` : ''}<div class="line tot"><span>Total, VAT included</span><span>${baht(t.total)}</span></div>${m.joined ? `<div class="small">You'll earn ${t.earn} points${levelOf(m.life).mult > 1 ? ' (double points)' : ''} and ${cartCups(C.cart)} stamp(s)</div>` : '<div class="small">Members earn points on this order</div>'}</div>
   </div>
-  <div class="paybar"><div class="tot">${baht(t.total)}<small>${C.fulfil === 'pickup' ? (C.slot === 'asap' ? 'Pickup as soon as possible' : 'Pickup ' + dayLabel(C.slot) + ' ' + hm(C.slot)) + (C.locker ? ' · locker' : '') : 'Delivery to ' + esc(addr().label)}</small></div><button class="btn" data-a="${needLogin ? 'needlogin' : 'placepay'}" ${blockers.length || !C.cart.length || walletShort ? 'disabled' : ''}>${needLogin ? (LIVEPAY ? 'Log in to order' : 'Log in to pay') : (LIVEPAY ? 'Place order · ' + baht(t.total) : 'Pay ' + baht(t.total))}</button></div>`;
+  <div class="paybar"><div class="tot">${baht(t.total)}<small>${TABLES && C.table ? 'Served at table ' + C.table : C.fulfil === 'pickup' ? (C.slot === 'asap' ? 'Pickup as soon as possible' : 'Pickup ' + dayLabel(C.slot) + ' ' + hm(C.slot)) + (C.locker ? ' · locker' : '') : 'Delivery to ' + esc(addr().label)}</small></div><button class="btn" data-a="${needLogin ? 'needlogin' : 'placepay'}" ${blockers.length || !C.cart.length || walletShort ? 'disabled' : ''}>${needLogin ? (LIVEPAY ? 'Log in to order' : 'Log in to pay') : (LIVEPAY ? 'Place order · ' + baht(t.total) : 'Pay ' + baht(t.total))}</button></div>`;
 }
 
 /* ---------- customer: payment ---------- */

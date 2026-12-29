@@ -177,8 +177,8 @@ function promptPayPayload(id, amount) {
 }
 function payDueHTML(o) {
   if (!o.unpaid || o.status === 'cancelled') return '';
-  if (o.pay === 'promptpay' && PPID) return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} · PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, o.total))}</div><p class="small">Scan with any Thai bank app, pay, then show the slip at the counter when you pick up order ${esc(o.no)}.</p></div>`;
-  return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} at the counter</h4><p class="small">Pay with cash or a bank transfer when you pick up order ${esc(o.no)}.</p></div>`;
+  if (o.pay === 'promptpay' && PPID) return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} · PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, o.total))}</div><p class="small">Scan with any Thai bank app, pay, then show the slip ${o.table ? 'to your server' : 'at the counter when you pick up order ' + esc(o.no)}.</p></div>`;
+  return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)}${o.table ? '' : ' at the counter'}</h4><p class="small">${o.table ? 'Pay your server or at the counter when you finish. Everything at table ' + o.table + ' is on one bill.' : 'Pay with cash or a bank transfer when you pick up order ' + esc(o.no) + '.'}</p></div>`;
 }
 function payModePanel() {
   const own = PosCraftDB.isOwner();
@@ -188,7 +188,7 @@ const realQR = (text) =>""")
 for m in ("wallet", "linepay", "card"):
     rep2("${pm('" + m + "', ", "${LIVEPAY ? '' : pm('" + m + "', ")
 rep2("${pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}",
-     "${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', 'Pay at the counter', 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}")
+     "${LIVEPAY ? (PPID ? pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app, then show the slip at pickup', '#113566', 'QR') : '') + pm('counter', C.table ? 'Pay when you finish' : 'Pay at the counter', C.table ? 'Cash or bank transfer, to your server or at the counter' : 'Cash or bank transfer when you pick up', '#6b4f2a', '฿') : pm('promptpay', 'PromptPay QR', 'Scan with any Thai bank app', '#113566', 'QR')}")
 rep2("${m.joined && m.wallet < 300 ? '<button class=\"linkbtn\" data-a=\"go\" data-v=\"wallet\">Top up Shop Wallet ›</button>' : ''}",
      "${!LIVEPAY && m.joined && m.wallet < 300 ? '<button class=\"linkbtn\" data-a=\"go\" data-v=\"wallet\">Top up Shop Wallet ›</button>' : ''}")
 rep2("${needLogin ? 'Log in to pay' : 'Pay ' + baht(t.total)}", "${needLogin ? (LIVEPAY ? 'Log in to order' : 'Log in to pay') : (LIVEPAY ? 'Place order · ' + baht(t.total) : 'Pay ' + baht(t.total))}")
@@ -247,8 +247,8 @@ function tableCodeSheetHTML() {
 const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && o.tableSess === sess && o.status !== 'cancelled');
 async function loadTables(force) {
   if (!TABLES || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
-  ST.tablesBusy = true; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
-  if (r && r.ok) { ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables') render(true); }
+  ST.tablesBusy = true; const g = ST.tablesGen = ST.tablesGen || 0; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
+  if (r && r.ok && g === ST.tablesGen) { ST.tables = r.json; ST.tablesAt = Date.now(); if (ST.tab === 'tables') render(true); }
 }
 function tablesHTML() {
   loadTables();
@@ -256,7 +256,7 @@ function tablesHTML() {
   if (!list.length) return '<div class="empty">Loading tables…</div>';
   return `<p class="smut" style="margin-top:0">Every order at a table goes on its bill. When the guests have paid, tap <b>Close table</b>: the bill ends and the next guests who scan start a new one${TCODE ? ' with a new code' : ''}. Print the table QR codes from Shop setup &gt; Table and store QR posters.</p>
   <div class="tgrid">${list.map((t) => { const os = tableBill(ST.store, t.table, t.session), tot = os.reduce((a, o) => a + o.total, 0), due = os.filter((o) => o.unpaid).reduce((a, o) => a + o.total, 0), cooking = os.filter((o) => ['paid', 'making', 'ready'].includes(o.status)).length;
-    return `<div class="tcard ${os.length ? 'busy' : ''}"><div class="h"><b>Table ${t.table}</b><span class="smut">${os.length ? os.length + ' order(s)' : 'Free'}</span></div>
+    return `<div class="tcard ${os.length ? 'tbusy' : ''}"><div class="h"><b>Table ${t.table}</b><span class="smut">${os.length ? os.length + ' order(s)' : 'Free'}</span></div>
     ${TCODE ? `<div class="tc">Code <b>${esc(t.code)}</b></div>` : ''}
     ${os.length ? `<div class="smut">Bill ${baht(tot)}${due ? ` · <b style="color:var(--amber,#e0a63a)">to pay ${baht(due)}</b>` : ' · paid'}${cooking ? ' · ' + cooking + ' in the kitchen' : ''}</div>` : '<div class="smut">No orders yet</div>'}
     <button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? (due ? 'Tap again: mark paid and close' : 'Tap again to close') : 'Close table'}</button></div>`; }).join('')}</div>`;
@@ -266,7 +266,7 @@ async function closeTable(n) {
   ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
   for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid) putOrder({ ...o, unpaid: false, paidAt: Date.now() });
   const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
-  if (r && r.ok) ST.tables = ST.tables.map((x) => x.table === n ? r.json : x);
+  if (r && r.ok) { ST.tablesGen = (ST.tablesGen || 0) + 1; ST.tables = ST.tables.map((x) => x.table === n ? r.json : x); ST.tablesAt = Date.now(); }
   render(true);
 }""")
 rep2("    case 'join': return joinSheetHTML();", "    case 'join': return joinSheetHTML();\n    case 'tablecode': return tableCodeSheetHTML();")
@@ -301,7 +301,8 @@ rep2("[o.unpaid ? 'Ordered' : 'Paid', 'Making', 'Ready', 'Picked up'];", "[o.unp
 rep2("const pickupCode = !d && !o.locker && ['paid', 'making', 'ready'].includes(o.status) ?", "const pickupCode = !d && !o.locker && !o.table && ['paid', 'making', 'ready'].includes(o.status) ?")
 rep2("ready: o.locker ? 'In locker ' + (o.lockerNo || '') : 'Ready for pickup', delivering: 'On the way', done: d ? 'Delivered' : 'Picked up',", "ready: o.table ? 'On its way to table ' + o.table : o.locker ? 'In locker ' + (o.lockerNo || '') : 'Ready for pickup', delivering: 'On the way', done: d ? 'Delivered' : o.table ? 'Served' : 'Picked up',")
 rep2('<div class="c">Pickup number <b style="font-size:20px">${esc(o.no)}</b>', '<div class="c">${o.table ? \'Table \' + o.table + \' · order\' : \'Pickup number\'} <b style="font-size:20px">${esc(o.no)}</b>')
-rep2(".kiosk .stage{padding:0}", ".kiosk .stage{padding:0} .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.tcard{background:var(--s-card);border:1px solid var(--s-line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.tcard.busy{border-color:#e0a63a}.tcard .h{display:flex;justify-content:space-between;align-items:baseline}.tcard .h b{font-size:18px}.tcard .tc b{font-size:20px;letter-spacing:3px}.tcard .sbtn.warnb{background:#b4452f;color:#fff}")
+rep2(".kiosk .stage{padding:0}", ".kiosk .stage{padding:0} .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.tcard{background:var(--s-card);border:1px solid var(--s-line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.tcard.tbusy{border-color:#e0a63a}.tcard .h{display:flex;justify-content:space-between;align-items:baseline}.tcard .h b{font-size:18px}.tcard .tc b{font-size:20px;letter-spacing:3px}.tcard .sbtn.warnb{background:#b4452f;color:#fff}")
+rep2("<small>${C.fulfil === 'pickup' ? (C.slot === 'asap' ? 'Pickup as soon as possible'", "<small>${TABLES && C.table ? 'Served at table ' + C.table : C.fulfil === 'pickup' ? (C.slot === 'asap' ? 'Pickup as soon as possible'")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
