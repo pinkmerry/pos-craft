@@ -96,7 +96,7 @@ const LN = window.PosCraftLine || { on: false, ready: false, loggedIn: false, in
 const LINEON = REAL && !!LN.on;
 const SHOPNAME = () => (REAL && PosCraftDB.shop && PosCraftDB.shop.name) || 'POS Craft';
 const SHOPLINK = () => location.origin + location.pathname.replace(/[^/]*$/, '');
-const realQR = (text) => { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { return ''; } };
+const realQR = (text) => { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 4, scalable: true }); } catch (e) { return ''; } };
 ''')
 # shop name in place of the demo brand
 rep2('<b>POS Craft Co., Ltd.</b>', '<b>${esc(SHOPNAME())}</b>')
@@ -633,6 +633,52 @@ rep2("<button class=\"sbtn ${ST.closeArm === t.table ? 'warnb' : ''}\" data-a=\"
 rep2("'Tap again to close') : 'Close table'}</button></div></div>`; };", "'Tap again to close') : 'Close table'}</button>${os.length || t.call || TCODE ? '' : '-->'}</div></div>`; };")
 rep2("  return `<p class=\"smut\" style=\"margin-top:0\">Your floor. Tap <b>Orders</b>", "  const lc = ST.lastClosed;\n  return `${lc ? `<div class=\"panel\" style=\"display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px\"><span style=\"flex:1\"><b>${esc(TL(lc.table))} closed and paid.</b> <span class=\"smut\">The receipt stays online for the guests.</span></span><button class=\"sbtn\" data-a=\"lcbill\">Receipt</button><button class=\"sbtn\" data-a=\"lcx\">OK</button></div>` : ''}<p class=\"smut\" style=\"margin-top:0\">Your floor. Tap <b>Orders</b>")
 rep2("  tbill: (v) => {", "  lcbill: () => { const lc = ST.lastClosed; if (lc) billModal(ST.store, lc.table, lc.session); },\n  lcx: () => { ST.lastClosed = null; render(true); },\n  tbill: (v) => {")
+# 0.6.1 full click-by-click test fixes
+# pickup QR: the old one was only a picture. Live shops show the number and code (no fake QR); the store card no longer says to scan it
+rep2("<div class=\"card pcode\"><div class=\"qrmini\">${qrSVG(o.id + 'p', 'Pickup code')}</div>", "<div class=\"card pcode\">${REAL ? '' : `<div class=\"qrmini\">${qrSVG(o.id + 'p', 'Pickup code')}</div>`}")
+rep2("Show the number or scan this code at the counter. Someone else can collect it with the code.", "${REAL ? 'Show this number and code at the counter. Someone else can collect it with the code.' : 'Show the number or scan this code at the counter. Someone else can collect it with the code.'}")
+rep2("Check pickup code ${esc(o.pickupCode)} or scan the customer's QR", "Check pickup code ${esc(o.pickupCode)}${REAL ? '' : ' or scan the customer\\'s QR'}")
+# cup labels: a Print button
+rep2("<p style=\"font-size:12.5px;color:#666\">On a real counter these print automatically on a 50×30 mm label printer when the order is paid.</p></div></div>`;", "${n ? `<button class=\"btn block\" data-a=\"lblprint\" data-v=\"${esc(o.id)}\" style=\"margin-top:6px\">Print labels</button>` : ''}<p style=\"font-size:12.5px;color:#666\">Prints one 50×30 mm label for each cup. Pick your label printer and the 50×30 mm paper size in the print window.</p></div></div>`;")
+rep2("function receiptFrame(hash, title) {", """function printLabels(o) {
+  const L = o.items.flatMap((l) => Array.from({ length: l.qty }, () => l)).filter((l) => !isSnack(l)), n = L.length; if (!n) return;
+  const w = window.open('', '_blank', 'width=420,height=600'); if (!w) return;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels ${esc(o.no)}</title><style>@page{size:50mm 30mm;margin:0}body{margin:0;font-family:system-ui,sans-serif}.l{width:50mm;height:30mm;box-sizing:border-box;padding:2mm 3mm;page-break-after:always;overflow:hidden}.t{display:flex;justify-content:space-between;font-weight:800;font-size:13pt}.n{font-weight:700;font-size:9.5pt;margin-top:1mm}.o{font-size:8pt}.f{font-size:7pt;color:#444;margin-top:1mm}</style></head><body>${L.map((l, i) => `<div class="l"><div class="t"><span>${esc(o.no)}</span><span>${i + 1}/${n}</span></div><div class="n">${esc(l.name)}</div><div class="o">${esc(optText(l))}</div><div class="f">${o.slot && o.slot !== 'asap' ? hm(o.slot) : 'ASAP'} · ${esc({ line: 'LINE', web: 'WEB', pos: 'COUNTER' }[o.channel] || '')}${o.straw === false ? ' · NO STRAW' : ''}</div></div>`).join('')}</body></html>`);
+  w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 300);
+}
+function ppCounterHTML() {
+  const p = ST.ppDue; if (!p) return '';
+  return `<div class="modal" data-a="ppcancel"><div class="mbox" data-stop="1" style="max-width:360px;text-align:center"><button class="close" data-a="ppcancel" aria-label="Close">✕</button><h3 style="margin:0 0 4px">PromptPay ${baht(p.total)}</h3><p class="smut" style="margin:0 0 10px">The customer scans this with any Thai bank app. Tap Paid once you have checked their slip.</p><div style="width:230px;margin:0 auto;background:#fff;border-radius:10px;padding:6px">${realQR(promptPayPayload(PPID, p.total))}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button class="sbtn" data-a="ppcancel">Cancel</button><button class="sbtn go" data-a="ppok">Paid · slip checked</button></div></div></div>`;
+}
+function receiptFrame(hash, title) {""")
+rep2("  adv: (v) => {", """  lblprint: (v) => { const o = S.orders[v]; if (o) printLabels(o); },
+  ppcancel: () => { ST.ppDue = null; render(true); },
+  ppok: () => { ST.ppDue = null; ST.ppOk = true; STORE_ACTIONS.spay('promptpay'); ST.ppOk = false; },
+  adv: (v) => {""")
+rep2("    if (v === 'wallet' && (!joined || m.wallet < total)) return;\n", "    if (v === 'wallet' && (!joined || m.wallet < total)) return;\n    if (v === 'promptpay' && REAL && PPID && !ST.ppOk) { ST.ppDue = { total }; render(true); return; }\n")
+rep2("'menu' ? menuEditHTML() : '')", "'menu' ? menuEditHTML() : '') + (ST.tab === 'pos' ? ppCounterHTML() : '')")
+# an unpaid order handed over takes the payment in the same tap
+rep2("const dis = nx === 'delivering' && !o.rider;", "const dis = nx === 'delivering' && !o.rider;\n  const lab2 = nx === 'done' && o.unpaid && !o.table ? 'Paid ' + baht(o.total) + ' · picked up' : label;")
+rep2("data-a=\"adv\" data-v=\"${esc(o.id)}\" ${dis ? 'disabled' : ''}>${label}</button>", "data-a=\"adv\" data-v=\"${esc(o.id)}\" ${dis ? 'disabled' : ''}>${lab2}</button>")
+rep2("  adv: (v) => { const o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { advance(o); render(true); } },", "  adv: (v) => { let o = S.orders[v]; if (o && nextOf(o) && tapOnce('adv' + v)) { if (nextOf(o) === 'done' && o.unpaid && !o.table) { putOrder({ ...o, unpaid: false, paidAt: Date.now() }); o = S.orders[v]; } advance(o); render(true); } },")
+# Finished today: an order that is still unpaid gets a Mark paid button
+rep2("${o.unpaid ? '<b class=\"due\">to pay</b> · ' : ''}${o.status === 'cancelled' ? 'Cancelled'", "${o.unpaid && o.status !== 'cancelled' ? `<button class=\"sbtn gold\" data-a=\"markpaid\" data-v=\"${esc(o.id)}\" style=\"padding:4px 10px;margin-right:6px\" data-stop=\"1\">Mark paid</button>` : ''}${o.status === 'cancelled' ? 'Cancelled'")
+# the customer's order view shows VAT that is included in the prices
+rep2("<div class=\"small\">Order ${esc(o.id.slice(-8).toUpperCase())}", "${o.vat && !o.vatAdded ? `<div class=\"small\" style=\"display:flex;justify-content:space-between\"><span>VAT ${o.vatPct || VATP}% included</span><span>฿${(+o.vat).toFixed(2)}</span></div>` : ''}<div class=\"small\">Order ${esc(o.id.slice(-8).toUpperCase())}")
+# restaurant menu editor: dish wording and a drawn plate for new dishes
+rep2("${snack ? '<p class=\"smut\">Bakery items have no drink options.</p>'", "${snack ? (TABLES ? '<p class=\"smut\">Dishes have no drink options. Add choices like spice level in the description.</p>' : '<p class=\"smut\">Bakery items have no drink options.</p>')")
+rep2("${e.img ? 'Photo set' : 'No photo: a drawn cup is used'}", "${e.img ? 'Photo set' : TABLES ? 'No photo: a drawn plate is used' : 'No photo: a drawn cup is used'}")
+rep2("    if (!m.milk) m.oat = false;\n", "    if (!m.milk) m.oat = false;\n    if (TABLES) { m.glass = m.cat === 'drink'; m.dish = !m.glass; if (!e.img && (!e.c || e.c === '#e8d5b0')) { m.c = m.glass ? '#e5823a' : '#d98b3a'; m.t = m.glass ? '#f7d9bf' : '#f6e3c8'; } }\n")
+# table cards: the status no longer runs into the table name
+rep2(".tcard .h{display:flex;justify-content:space-between;align-items:baseline}", ".tcard .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.tcard .tst{text-align:right}")
+# picking a category clears the search
+rep2("  cat: (v) => {\n    C.cat = v;", "  cat: (v) => {\n    if (C.q) { C.q = ''; const qi = document.querySelector('[data-f=\"q\"]'); if (qi) qi.value = ''; const it = $('#items'); if (it) it.innerHTML = menuListHTML(); }\n    C.cat = v;")
+# counter POS: Scan member QR is a demo; live shops find members by LINE login
+rep2("<button class=\"sbtn\" data-a=\"scanmember\"", "${REAL ? '<!--' : ''}<button class=\"sbtn\" data-a=\"scanmember\"")
+rep2(">Scan member QR</button>`}", ">Scan member QR</button>${REAL ? '-->' : ''}`}")
+# sales: VAT line no longer assumes today's setting for every order
+rep2("VAT ${VATP}%${VATADD ? ' added' : ' included'} ${baht(T.vat)}", "VAT ${baht(T.vat)}")
+rep2("el.dataset.a === 'cancelpay' || el.dataset.a === 'me-cancel';", "el.dataset.a === 'cancelpay' || el.dataset.a === 'me-cancel' || el.dataset.a === 'ppcancel';")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')

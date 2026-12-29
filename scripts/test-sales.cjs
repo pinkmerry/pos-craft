@@ -82,11 +82,33 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
   rt = await frameText(owner);
   ok(/Paid/.test(rt) && /Cash/.test(rt) && new RegExp(b1.no).test(rt), 'the counter receipt is online and says Paid with Cash');
   await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
+  // 5b. a counter sale by PromptPay shows the customer the QR for the total before it counts as paid
+  await owner.evaluate(() => document.querySelector('[data-a="sitem"][data-v="jasmine-snow"]').click()); await sleep(600);
+  await owner.evaluate(() => { const b = document.querySelector('[data-a="saddcart"],[data-a="addcart"]'); if (b) b.click(); }); await sleep(600);
+  const before = Object.keys(await owner.evaluate(() => window.__poscraft.S.orders)).length;
+  await owner.evaluate(() => document.querySelector('[data-a="spay"][data-v="promptpay"]').click()); await sleep(600);
+  const ppm = await owner.evaluate(() => { const m = document.querySelector('[data-a="ppok"]'); return m ? [m.closest('.mbox').innerText, !!m.closest('.mbox').querySelector('svg')] : null; });
+  const after1 = Object.keys(await owner.evaluate(() => window.__poscraft.S.orders)).length;
+  ok(ppm && /PromptPay ฿/.test(ppm[0]) && ppm[1] && after1 === before, 'counter PromptPay shows the QR for the total and waits for staff to check the slip');
+  await owner.evaluate(() => document.querySelector('[data-a="ppok"]').click()); await sleep(800);
+  const b2 = await last(owner);
+  ok(b2.channel === 'pos' && b2.pay === 'promptpay' && !b2.unpaid, `after Paid · slip checked, ${b2.no} is paid by PromptPay`);
+  await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
+  // 5c. handing over an unpaid pickup order takes the payment in the same tap
+  await cust.goto(BASE + '/?again=1#s=' + st, { waitUntil: 'networkidle0' }); await sleep(1500);
+  await cust.evaluate(() => { const b = document.querySelector('[data-a="tab"][data-v="menu"],[data-a="go"][data-v="menu"]'); if (b && !document.querySelector('#phone [data-a="item"]')) b.click(); }); await sleep(500);
+  await order(cust, 'jasmine-snow'); const due = await last(cust);
+  await stab(owner, 'queue'); await until(() => owner.evaluate((id) => !!document.querySelector('[data-a="adv"][data-v="' + id + '"]'), due.id), 12000);
+  {
+    for (let i = 0; i < 4; i++) { const lab = await owner.evaluate((id) => { const b = document.querySelector('[data-a="adv"][data-v="' + id + '"]'); return b ? b.textContent : null; }, due.id); if (!lab) break; if (/picked up/i.test(lab)) { ok(/^Paid ฿/.test(lab), 'an unpaid order\'s last button says Paid ฿… · picked up (' + lab + ')'); } await owner.evaluate((id) => document.querySelector('[data-a="adv"][data-v="' + id + '"]').click(), due.id); await sleep(900); }
+    const d2 = await owner.evaluate((id) => window.__poscraft.S.orders[id], due.id);
+    ok(d2.status === 'done' && !d2.unpaid, 'handing it over marks it paid too');
+  }
   // 6. the sales dashboard
   await stab(owner, 'sales'); await sleep(2000);
-  const paidSum = o1.total + b1.total;
+  const paidSum = o1.total + b1.total + b2.total + due.total;
   let sv = await text(owner, '.sales');
-  ok(new RegExp('฿' + paidSum.toLocaleString('en-US') + '\\s*sales \\(paid\\)').test(sv) && /2\s*orders/.test(sv), `Sales, Month: ฿${paidSum} paid from 2 orders`);
+  ok(new RegExp('฿' + paidSum.toLocaleString('en-US') + '\\s*sales \\(paid\\)').test(sv) && /4\s*orders/.test(sv), `Sales, Month: ฿${paidSum} paid from 4 orders`);
   ok(await owner.evaluate(() => document.querySelectorAll('.cal .cday').length >= 28), 'the month shows a calendar of days');
   ok(/Jasmine Snow Milk Tea/.test(sv) && /Cash/.test(sv) && /Counter/.test(sv), 'top items, how customers paid and where orders came from');
   await owner.evaluate(() => document.querySelector('[data-a="salesview"][data-v="week"]').click()); await sleep(1500);

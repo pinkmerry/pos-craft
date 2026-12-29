@@ -21,7 +21,7 @@
   .ln.sub { color: #66736b; font-size: 12px; padding-top: 0; }
   .tot { font-size: 17px; font-weight: 700; padding: 4px 0; }
   .big { font-size: 26px; font-weight: 800; letter-spacing: 1px; }
-  .qr { width: 120px; margin: 6px auto 0; } .qr svg { width: 120px; height: 120px; }
+  .qr { width: 150px; margin: 6px auto 0; } .qr svg { width: 150px; height: 150px; }
   .acts { display: flex; gap: 10px; margin: 14px 0; }
   .acts button { flex: 1; font: inherit; font-weight: 600; font-size: 15px; padding: 12px; border-radius: 12px; border: 1.5px solid #bcd3c5; background: #fff; color: #2f6b4f; cursor: pointer; }
   .acts button.pri { background: #2f6b4f; color: #fff; border-color: #2f6b4f; }
@@ -62,7 +62,7 @@ function fail(t) { $('#w').innerHTML = `<div class="err"><b>${esc(t)}</b></div>`
 function draw({ shop, orders }, isBill) {
   const o0 = orders[0], st = (shop.stores || []).find((x) => x.id === o0.store) || {};
   const items = new Map();
-  for (const o of orders) for (const l of o.items || []) { const k = l.name + '|' + l.unit; const x = items.get(k) || { name: l.name, unit: l.unit, qty: 0 }; x.qty += l.qty; items.set(k, x); }
+  for (const o of orders) for (const l of o.items || []) { const k = l.name + '|' + l.unit + '|' + (l.txt || ''); const x = items.get(k) || { name: l.name, unit: l.unit, txt: l.txt || '', qty: 0 }; x.qty += l.qty; items.set(k, x); }
   const sum = (f) => orders.reduce((a, o) => a + (+f(o) || 0), 0);
   const sub = sum((o) => o.subtotal != null ? o.subtotal : (o.items || []).reduce((a, l) => a + l.unit * l.qty, 0));
   const disc = sum((o) => (o.discount || 0) + (o.ptsVal || 0)), fee = sum((o) => o.fee), svc = sum((o) => o.svc), vat = sum((o) => o.vat), total = sum((o) => o.total);
@@ -71,7 +71,7 @@ function draw({ shop, orders }, isBill) {
   const unpaid = orders.some((o) => o.unpaid), pays = [...new Set(orders.filter((o) => !o.unpaid).map((o) => PAY[o.pay] || o.pay).filter(Boolean))];
   const ln = (a, b, cls) => `<div class="ln ${cls || ''}"><span>${a}</span><span>${b}</span></div>`;
   const link = location.origin + location.pathname + location.hash;
-  const qr = (() => { try { const x = qrcode(0, 'M'); x.addData(link); x.make(); return x.createSvgTag({ cellSize: 3, margin: 2, scalable: true }); } catch (e) { return ''; } })();
+  const qr = (() => { try { const x = qrcode(0, 'M'); x.addData(link); x.make(); return x.createSvgTag({ cellSize: 4, margin: 4, scalable: true }); } catch (e) { return ''; } })();
   const title = unpaid ? 'Bill · ใบแจ้งยอด' : shop.taxId && vatShown ? 'Receipt / Tax invoice (ABB) · ใบเสร็จรับเงิน/ใบกำกับภาษีอย่างย่อ' : 'Receipt · ใบเสร็จรับเงิน';
   document.title = (unpaid ? 'Bill' : 'Receipt') + ' · ' + shop.name;
   $('#w').innerHTML = `<div class="rc">
@@ -82,7 +82,7 @@ function draw({ shop, orders }, isBill) {
     ${ln(isBill || o0.table ? 'Table ' + esc((shop.tableNames || [])[o0.table - 1] || o0.table) : (o0.channel === 'pos' ? 'Counter' : o0.fulfil === 'pickup' ? (shop.kind === 'restaurant' ? 'Takeaway' : 'Pickup') : 'Order'), orders.map((o) => esc(o.no)).join(', '))}
     ${ln('Date', esc(when(o0.createdAt)) + (orders.length > 1 ? ' – ' + esc(when(orders[orders.length - 1].createdAt).split(', ').pop()) : ''), 'sub')}
     <hr>
-    ${[...items.values()].map((x) => ln(`${x.qty} × ${esc(x.name)}`, money(x.unit * x.qty))).join('')}
+    ${[...items.values()].map((x) => ln(`${x.qty} × ${esc(x.name)}${x.txt ? `<br><span class="mut" style="font-size:11px">${esc(x.txt)}</span>` : ''}`, money(x.unit * x.qty))).join('')}
     <hr>
     ${ln('Subtotal', money(sub))}
     ${fee ? ln('Delivery', money(fee)) : ''}${disc ? ln('Discount', '−' + money(disc)) : ''}

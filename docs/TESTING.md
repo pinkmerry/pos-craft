@@ -46,3 +46,16 @@ customer and makes the rich menu picture.
 ## Layout on every screen size
 
 `node scripts/test-layout.cjs http://127.0.0.1:8787` (after `test-install.cjs` set up the shop) opens every customer screen, every store tab, the order screen, Shop setup and the QR posters at 10 sizes, from a 320 px phone to a 1920 px screen. It checks that nothing is wider than the screen, no button text is cut off, the middle of each long screen scrolls, and its bottom can be reached.
+
+## Receipts, service charge, VAT and sales
+
+`node scripts/test-sales.cjs http://127.0.0.1:8787` (fresh database) sets a 10% service charge, VAT and a Tax ID in Shop setup,
+orders as a customer, checks the bill and the receipt online on both sides, makes counter sales by cash and by PromptPay (the
+QR shows first and counts as paid only after staff check the slip), hands over an unpaid order, checks the Sales tab and the CSV,
+then does the same as a restaurant with a table bill, and checks that a service charge of 0 stays 0.
+
+## QR codes are easy to scan
+
+`node scripts/test-qr.cjs` (no server) draws every kind of QR the app makes (table and takeaway posters, receipts, table bills,
+PromptPay, device pairing, LINE) the way the app draws them, shrinks each to 3 px per module, blurs it a little and reads it back.
+It also checks that every QR in the app has a 4-module quiet zone and that live shops show no fake QR picture.

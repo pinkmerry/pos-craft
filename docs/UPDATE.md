@@ -55,6 +55,22 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.6.1 (Dec 29, 2026)
+Fixes from a full click-by-click test as a cafe and as a restaurant:
+- **Counter PromptPay** now shows the customer a QR for the total, and only counts as paid when staff tap *Paid · slip
+  checked*.
+- **Handing over an unpaid order** takes the payment in the same tap (*Paid ฿… · picked up*), and *Finished today* has
+  a *Mark paid* button for any order still to pay.
+- **QR codes** are easier to scan: every QR has a full quiet zone and sharp edges, the receipt and pickup-screen QRs are
+  bigger, and the fake pickup QR picture is gone from live shops (show the number and code instead).
+  `scripts/test-qr.cjs` reads every kind of QR back at small sizes.
+- **Cup labels** have a *Print labels* button (50×30 mm).
+- Receipts list each drink's options; the customer's order shows VAT included; a service charge of 0 stays 0.
+- Restaurant: new dishes get a drawn plate, the menu editor talks about dishes, table cards keep the status apart from
+  the table name, and picking a menu category clears the search.
+- The counter's *Scan member QR* demo button is hidden in live shops.
+- QR posters page: Back button, every table on one screen, print one table, a zone, or all (A6 or 4 per A4).
+
 ### 0.6.0 (Dec 29, 2026)
 - **Service charge and VAT.** Shop setup > Shop > *Service charge and VAT*: turn on a service charge (%), and say whether
   your prices already include VAT, VAT is added on top, or the shop has no VAT. Add your Tax ID for receipts. Every order,
