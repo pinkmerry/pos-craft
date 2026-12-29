@@ -38,7 +38,7 @@
     } catch (e) { L.error = String(e && e.message || e); console.warn('POS Craft LINE:', L.error); return; }
     L.ready = true;
     L.inClient = !!liff.isInClient();
-    L.login = () => { try { liff.login({ redirectUri: location.href.split('#')[0] }); } catch (e) { alert('Could not open LINE login: ' + (e && e.message || e)); } };
+    L.login = () => { try { if (/^#s=/i.test(location.hash)) LS.setItem('pc-entry', JSON.stringify({ h: location.hash, at: Date.now() })); liff.login({ redirectUri: location.href.split('#')[0] }); } catch (e) { alert('Could not open LINE login: ' + (e && e.message || e)); } };
     L.logout = () => {
       try { liff.logout(); } catch (e) { /* not signed in */ }
       ['pc-line', 'pc-device', 'pc-me'].forEach((k) => LS.removeItem(k));

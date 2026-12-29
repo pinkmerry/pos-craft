@@ -126,6 +126,11 @@ async function order(p, item) {
   await A.type('[data-f="tcode"]', after.code); await tap(A, '[data-a="tablejoin"]'); await sleep(800);
   ok(await A.evaluate((s) => __poscraft.C.tableSess === s, after.session), 'with the new code, the next guests start a new bill');
   // 9. a cafe has no tables
+  // a phone where LINE (or a LINE login) drops the #s=..&t=.. part of the address right after the scan still keeps the table
+  const D = await device(browser, 'guest D (LINE drops the link)', { width: 390, height: 844, isMobile: true, hasTouch: true });
+  await D.evaluateOnNewDocument(() => { addEventListener('DOMContentLoaded', () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); }); });
+  await D.goto(BASE + '/#s=' + st + '&t=1', { waitUntil: 'networkidle0' }); await sleep(1500);
+  ok(/Table 1/.test(await text(D, '#phone')) && !!(await D.$('[data-f="tcode"]')), 'even if the app\'s address loses #s=..&t=1 after the scan, the guest is still at Table 1');
   ok((await api('table/join', 'POST', { store: st, table: 99 })).status === 404, 'a table number that does not exist is refused');
   ok(!errors.length, 'no script errors ' + errors.join(' | '));
   await browser.close();

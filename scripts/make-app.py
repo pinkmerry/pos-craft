@@ -468,6 +468,16 @@ rep2('<div class="card"><div style="display:flex;justify-content:space-between;a
 rep2('<span class="small">orders ahead · ${ahead} cups</span>', '<span class="small">orders ahead${TABLES ? \'\' : \' · \' + ahead + \' cups\'}</span>')
 rep2("ST.cart = []; ST.member = null; render(true); receiptModal(o);", "ST.cart = []; ST.member = null; ST.posNote = v === 'later' ? o.no + ' is on ' + TL(o.table).toLowerCase() + '\\'s bill and goes to the kitchen now.' : null; render(true); if (v !== 'later') receiptModal(o);")
 rep2("'<div class=\"empty\">Tap drinks to add them</div>'", "'<div class=\"empty\">' + (TABLES ? 'Tap dishes to add them' : 'Tap drinks to add them') + '</div>'")
+
+# keep the table from a scan even if LINE (LIFF) or a LINE login redirect drops the #s=..&t=.. part of the address
+rep2('<meta charset="utf-8">', '<meta charset="utf-8">\n<script>try{if(/^#s=[a-z0-9-]+/i.test(location.hash))localStorage.setItem("pc-entry",JSON.stringify({h:location.hash,at:Date.now()}));}catch(e){}</script>')
+rep2("  const m = location.hash.match(/^#s=([a-z0-9-]+)/i);\n  if (!m) return;", """  let hh = location.hash;
+  if (!/^#s=/i.test(hh)) { const e = lsGet('pc-entry', null); if (e && e.h && Date.now() - (e.at || 0) < 10 * 60e3) { hh = e.h; try { history.replaceState(null, '', location.pathname + location.search + hh); } catch (x) { /* keep */ } } }
+  try { LS.removeItem('pc-entry'); } catch (x) { /* private mode */ }
+  const m = hh.match(/^#s=([a-z0-9-]+)/i);
+  if (!m) return;""")
+rep2("  const tm = location.hash.match(/[#&]t=(\\d{1,3})(?:&|$)/);", "  const tm = hh.match(/[#&]t=(\\d{1,3})(?:&|$)/);")
+rep2("    ${when}\n", "    ${TABLES && !C.table ? `<div class=\"warn\"><b>Takeaway order</b>: you pick it up at the counter. Eating here? Scan the QR code on your table, so the order comes to the table.</div>` : ''}${when}\n")
 rep2("pushNote('Payment received · ' + o.no,", "pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no,")
 rep2("const done = os.filter((o) => o.status === 'done' || o.status === 'cancelled')", "const done = os.filter((o) => (o.status === 'done' || o.status === 'cancelled') && new Date(o.createdAt).toDateString() === new Date().toDateString())")
 rep2('<div class="panel"><h4>Coupon campaigns</h4>', '${REAL ? payModePanel() : \'\'}<div class="panel"><h4>Coupon campaigns</h4>')
