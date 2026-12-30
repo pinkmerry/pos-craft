@@ -1,4 +1,23 @@
-# Install test results (v0.3, Dec 28, 2026)
+# Test results
+
+## Latest run (POS Craft 0.6.3, Dec 29 to 30, 2026)
+
+All on Cloudflare's own local runtime (`npx wrangler dev`, local D1), each on a fresh, empty database.
+
+| Test | What it covers | Result |
+| --- | --- | --- |
+| `scripts/test-install.cjs` | Setup, connect devices, staff, phone order, pickup TV, test mode off, install as an app | 56/56 (Dec 30) |
+| `scripts/test-sales.cjs` | Service charge, VAT, receipts on both sides, counter sales, Sales tab and CSV, rewards on and off, slides, points rules, cheating totals refused | 50/50 |
+| `scripts/test-tables.cjs` | Restaurant: table codes, many tables at once, one bill per table, Close table clears every guest phone, order history on Me, LIFF table links | 45/45 |
+| `scripts/test-line.cjs` | LINE login with a stand-in for LINE, guest orders moving to LINE, sign-in inside LINE's browser, an expired LINE sign-in | all passed |
+| `scripts/test-layout.cjs` | Every screen at 10 sizes, 320 px phone to 1920 px screen | 610/610 |
+| `scripts/test-qr.cjs` | Every QR code the app draws, read back small and blurred | 15/15 (Dec 30) |
+
+The live test shop on Cloudflare was also checked by hand in Chrome and in LINE on a phone.
+
+The sections below describe each test. The table under *Every cloud* is from v0.3 (Dec 28, 2026).
+
+## The install test, step by step
 
 Each run started from a fresh `git clone` of this repository and an empty database, then ran
 `scripts/test-install.cjs` in headless Chromium. The test acts like the people who would really do it:
@@ -24,6 +43,8 @@ Each run started from a fresh `git clone` of this repository and an empty databa
 saves a LIFF ID, a phone inside LINE is signed in at once and greeted by name, joins as a member with its LINE name,
 a second phone in a web browser taps Log in with LINE and gets the same member card, and Shop setup lists the LINE
 customer and makes the rich menu picture.
+
+## Every cloud (v0.3, Dec 28, 2026)
 
 | Where it ran | How | Result |
 | --- | --- | --- |

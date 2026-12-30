@@ -65,7 +65,7 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 - **Orders are kept:** finished orders are no longer removed after 60 days, so Sales and your tax records keep every order. Old sign-ins and codes are still cleared.
 - **Supabase users:** paste `app/supabase-schema.sql` into the SQL editor again once, to add the two new indexes. Running it twice is safe.
 
-## 0.6.2
+### 0.6.2
 
 - **Restaurant:** when staff tap Close table, every guest phone at that table clears its bill straight away, without a reload. The table screen shows a thank-you card with the receipt, and the next order starts a new bill (with the new code, if the shop uses codes).
 - **Order history on Me** (cafe and restaurant): each customer sees their finished orders on the Me page, with a Receipt button. Pickup orders show one row each; a table visit shows as one row for the whole bill. Nothing is deleted: the orders stay in the database for the shop's Sales tab.
@@ -74,7 +74,7 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 - **Fix:** *Paid ฿… · picked up* now finishes the order in one tap on a slow connection too.
 - **LINE links:** a LIFF link can carry the branch and table, for example `https://liff.line.me/<your LIFF ID>?s=<branch>&t=4`. It opens that table inside LINE with LINE login, the same as scanning the table poster.
 
-## 0.6.1 (Dec 29, 2026)
+### 0.6.1 (Dec 29, 2026)
 Fixes from a full click-by-click test as a cafe and as a restaurant:
 - **Counter PromptPay** now shows the customer a QR for the total, and only counts as paid when staff tap *Paid · slip
   checked*.

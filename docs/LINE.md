@@ -11,7 +11,9 @@ What it gives you:
 - Customers open your shop **inside LINE** (from the rich menu, a chat link or a QR code) and are signed in with their
   LINE account straight away. No password, no SMS code.
 - Outside LINE (in Safari or Chrome) they tap **Log in with LINE** once.
-- Their **member card, points and orders follow them** to any phone where they use the same LINE account.
+- Their **member card, points and orders follow them** to any phone where they use the same LINE account. Orders they
+  placed as a guest in a web browser move to their LINE account when they sign in.
+- **Restaurants too:** a guest who scans a table poster with the LINE camera orders at that table inside LINE, signed in.
 - You get a **customer list**: Shop setup > *Customers who signed in with LINE* (name, picture, first and last visit).
 - A **ready-made rich menu picture** with three buttons (Order now, My orders, Member card) and the links to paste.
 
@@ -58,14 +60,15 @@ new LIFF apps keep working. If you ever move to a LINE MINI App channel, paste i
 
 ## Part 2. Paste it into POS Craft
 
-1. Open your POS Craft address, sign in as the owner and go to **Shop setup** > **LINE login and rich menu**.
+1. Open your POS Craft address, sign in as the owner and open the **LINE** tab in **Shop setup**.
 2. Paste the **LIFF ID**. Optionally add your LINE Official Account ID (like `@123abcde`): it shows on the pickup TV.
 3. Press **Save LINE settings**. You now see your shop's LINE link (`https://liff.line.me/<your LIFF ID>`), its QR
    code, a rich menu picture and three button links.
 4. Open the LINE link in LINE on your phone (send it to yourself in a chat and tap it). The shop opens inside LINE and
    says **Hi, your name** at the top.
 
-The pickup TV's QR code now opens the shop in LINE too.
+The pickup TV's QR code now opens the shop in LINE too. A link can also open one table inside LINE:
+`https://liff.line.me/<your LIFF ID>?s=<branch>&t=<table>` (the table posters already do the same in LINE's camera).
 
 ## Part 3. Set the rich menu
 

@@ -22,6 +22,22 @@ When a site asks you to agree to its terms, read and agree yourself: that is you
 What the shop needs: any phone, iPad, Android tablet or computer with Safari or Chrome. A TV with a web browser (or a
 cheap TV stick) for the pickup screen. No till computer, no printer needed (a receipt printer is optional).
 
+## Optional: make it faster in Thailand (database in Asia-Pacific)
+
+ไม่บังคับ: สร้างฐานข้อมูลไว้ในเอเชียก่อน หน้าจอจะตอบเร็วขึ้น
+
+The Deploy button makes the database for you, but Cloudflare may put it far away, for example in Europe. Every
+order then takes the long way round, about a third of a second each time. To keep it close, make the database
+yourself first. It takes one minute, and you only do it once:
+
+1. In Cloudflare, open **Storage & databases > D1 SQLite Database** and press **Create Database**.
+2. **Name:** `pos-craft-db`, exactly like that. **Location:** **Asia-Pacific**. Press **Create**.
+3. Go on with Step 1. When the deploy finds a database called `pos-craft-db` in your account, it uses that one instead
+   of making a new one.
+
+After Step 1, open **D1 SQLite Database** again: there should be one `pos-craft-db`, and its **Region** should say Asia-Pacific.
+If there are two, the deploy made its own: tell the person who helps you, or start again with a new project name.
+
 ## Step 1. Put your copy online with the Deploy button
 
 ขั้นที่ 1 กดปุ่ม Deploy to Cloudflare บนหน้า GitHub ของ POS Craft
@@ -33,7 +49,7 @@ cheap TV stick) for the pickup screen. No till computer, no printer needed (a re
      GitHub name. Tick **Create private Git repository** if you don't want your copy to be public.
    - **Project name:** your shop's name in small letters with dashes, like `matcha-house`. It becomes part of your
      address: `https://matcha-house.yourname.workers.dev`.
-   - **D1 database:** Cloudflare makes one for you. Keep the suggested name.
+   - **D1 database:** keep the name `pos-craft-db`. Cloudflare makes it for you (or uses the one you made above).
 4. Press **Create and deploy**. Wait one or two minutes until it says the deploy finished, then press the address.
 
 ### If the button stops with an error (plan B)
@@ -60,9 +76,14 @@ The first time you open your new address you see **Welcome to POS Craft** instea
 ![Setup, step 1](img/setup-1-welcome.png)
 
 1. **Database:** it says *Connected: Cloudflare D1*. Press **Next**.
-2. **Your shop:** the shop name customers see (and a Thai name if you like), then your branch: name, area and opening
-   hours. Press **Use this device's location** while you are at the shop, so customers see the right distance.
-   The free version runs one branch; more branches come with POS Craft Pro. Press **Next**.
+2. **Your shop:** the shop name customers see (and a Thai name if you like), then **What kind of shop?**:
+   - **Cafe or drinks shop:** customers order ahead and pick up at the counter.
+   - **Restaurant with tables:** type how many tables. Each table gets its own QR code and one bill.
+
+   Then your branch: name, area and opening hours. Press **Use this device's location** while you are at the shop, so
+   customers see the right distance. The free version runs one branch; more branches come with POS Craft Pro.
+   Under **Payments**, type your PromptPay number if you have one, and leave **Test mode** on while you try things out.
+   Press **Next**.
 
    ![Setup, step 2](img/setup-2-shop.png)
 
@@ -75,8 +96,12 @@ Anyone who opens the address before you finish could do this step instead of you
 
 ขั้นที่ 3 เชื่อมต่อ iPad หน้าร้าน แท็บเล็ตในครัว และจอทีวีเรียกคิว (พนักงานไม่ต้องรู้รหัสผ่านเจ้าของร้าน)
 
-1. On the owner's screen (**Shop setup**), press **Make a code**. A QR code and an 8-letter code appear. Each code
-   works once, for 15 minutes.
+Shop setup has five tabs: **Get started** (a checklist), **Shop** (or **Shop and tables**), **Staff and devices**,
+**LINE** and **Owner account**. At the top are four buttons: **Store screen**, **Order screen** (a restaurant:
+**Kitchen screen**), **Customer view** and **QR posters**.
+
+1. Open **Staff and devices**. Under **Shared shop devices**, press **Make a device code**. A QR code and an 8-letter
+   code appear. Each code works once, for 15 minutes.
 
    ![Connect a device](img/setup-5-connect-device.png)
 
@@ -86,17 +111,21 @@ Anyone who opens the address before you finish could do this step instead of you
    like an app.
 4. For the TV, connect it the same way, then press **TV** on its setup page (or open `https://<your address>/#tv=b1`).
 
+   ![The pickup TV](img/setup-13-tv.png)
+
 Lost a tablet? Under **Connected devices**, press **Remove**.
 
 ### A restaurant with tables
 
 ร้านอาหารที่มีโต๊ะ: แต่ละโต๊ะมี QR ของตัวเอง ออเดอร์จะแสดงเลขโต๊ะ
 
-1. In **Shop setup > Shop and tables**, pick **Restaurant with tables**, type how many tables you have and press **Save changes**.
-   Keep **Ask for a 4-digit table code** ticked unless every guest is seated by staff anyway.
-2. Press **Table and store QR posters** and print **All tables**. Put each poster (or a small stand) on its table.
-   The QR never changes: it stays on the table for every guest.
-   Open **Table names and zones** first if you want names like *VIP* or zones like *Garden*; posters use them.
+1. If you picked a cafe at setup, open **Shop setup > Shop**, pick **Restaurant with tables**, type how many tables
+   you have and press **Save changes**. Keep **Ask guests for a 4-digit table code** on unless every guest is seated by
+   staff anyway.
+2. Press **QR posters** at the top of Shop setup, pick **One per page (A6)** or **4 per A4 sheet**, and press
+   **Print**. You get one poster for every table and one for takeaway. Put each poster (or a small stand) on its
+   table. The QR never changes: it stays on the table for every guest.
+   Open **Table names and zones** in Shop setup first if you want names like *VIP* or zones like *Garden*; posters use them.
 3. When you seat guests, open the store screen's **Tables** tab and tell them the table's 4-digit code.
 4. Guests scan, type the code and order from the restaurant menu. They can order more any time, from any phone: it all
    goes on one bill, which they see under **My table**. **Call staff** calls a server or asks for the bill; the call shows
@@ -104,8 +133,9 @@ Lost a tablet? Under **Connected devices**, press **Remove**.
 5. In the kitchen, open **Kitchen screen** (top bar) on a tablet or TV. Each order is a ticket with the table name. Tap
    a dish when it is cooked, then **Ready · serve to table**. Staff can also add an order for a table from the counter
    (pick the table at the top of the ticket) or with **Add order** on the Tables tab.
-6. When they have paid, tap **Close table** twice on the Tables tab. Unpaid orders on the bill are marked paid, the bill
-   ends and the table gets a new code for the next guests.
+6. When they have paid, tap **Close table** on the Tables tab, then tap again to confirm. Unpaid orders on the bill
+   are marked paid, the bill ends and the table gets a new code for the next guests. Every guest phone at the table
+   clears straight away and shows a thank-you card with the receipt. Guests find the visit later on their **Me** page.
 
 The restaurant starts with a sample Thai menu. Change dishes and prices in the store's **Menu** tab.
 
@@ -113,18 +143,34 @@ The restaurant starts with a sample Thai menu. Change dishes and prices in the s
 
 ค่าบริการ ภาษีมูลค่าเพิ่ม และใบเสร็จ
 
-1. In **Shop setup > Shop and tables** (or **Shop**), under **Service charge and VAT**, turn on **Add a service charge**
+1. In **Shop setup > Shop** (a restaurant: **Shop and tables**), under **Service charge and VAT**, turn on **Add a service charge**
    and type the % (for example 10). Pick how VAT works: prices already include VAT (the usual Thai way, 7%), VAT added on
    top, or no VAT. Type your Tax ID if you have one. The line under it shows an example, then press **Save changes**.
 2. Every receipt is online. Customers tap **Receipt** on their order, or **See the bill** under *My table*. Staff tap
    **Receipt** or **Bill** on an order, or **Bill** on a table. Print it, or send the link in LINE.
-3. See your sales on the store screen's **Sales** tab: a calendar for the month, a week chart, or one day with every order.
+3. See your sales on the store screen's **Sales** tab: a calendar for the month, a week chart, or one day with every
+   order, with top items, payment methods and a CSV file. Every order stays in your database for your tax records.
+
+### Rewards and home page slides
+
+รางวัลสมาชิก และสไลด์หน้าแรกของแอปลูกค้า
+
+1. In **Shop setup > Shop**, under **Customer app**, turn **Rewards** on or off. Off hides the Rewards tab, points,
+   stamps and coupons in the customer app.
+   - **A cafe** gives a stamp for every drink. Type how many drinks give one free drink (**Drinks for 1 free drink**, 10 by default).
+   - **A restaurant** gives points on what the guest pays, after service charge, VAT and discounts. Type **Baht paid for
+     1 point** (100 by default) and **Baht off for each point used** (1 by default). The line under them shows an example.
+
+   Press **Save changes**. Points come when the order is done (a restaurant: when staff close the table).
+2. Further down, under **Home page slides**, turn on a slide and give it a title (up to 40 letters), a line of text (up
+   to 80) and a picture. Best picture size: **1200 × 600 px** (JPG, PNG or WebP). A bigger picture is made smaller for
+   you. The preview shows how it looks. Press **Save slides**. A slide you leave off keeps the built-in one.
 
 ### Add your staff
 
 เพิ่มพนักงาน: แต่ละคนเข้าระบบด้วยโทรศัพท์ของตัวเอง ไม่ต้องรู้รหัสผ่านเจ้าของร้าน
 
-1. In **Shop setup > Staff and devices**, type the person's name and press **Add staff**.
+1. In **Shop setup > Staff and devices**, under **Staff**, type the person's name and press **Add staff**.
 2. They scan the QR with their own phone's camera (or the shop tablet they use) and tap the link. The store screen opens
    with their name at the top.
 3. A new phone later? Press **Join code** next to their name. Someone leaves? Press **Remove**: all their devices are
@@ -137,8 +183,8 @@ payments and staff.
 
 ขั้นที่ 4 พิมพ์โปสเตอร์ QR หน้าร้าน
 
-On the owner's screen press **Store QR posters** and **Print poster (A6)**. Customers scan it with the phone camera or
-LINE and land on your menu, ready to order for pickup. If you will use your own address, add it first (Cloudflare:
+In Shop setup press **QR posters**, pick **One per page (A6)** or **4 per A4 sheet**, and press **Print**. Customers scan
+it with the phone camera or LINE and land on your menu, ready to order (a restaurant: at that table). If you will use your own address, add it first (Cloudflare:
 your Worker > **Settings > Domains & Routes**), because the QR holds the address.
 
 ## Step 5 (optional). LINE: login, mini app and rich menu
@@ -156,12 +202,15 @@ three buttons comes with it. About 10 minutes: [LINE.md](LINE.md).
 Scan the poster with your own phone, order a drink and pay on the pretend PromptPay screen. Within a few seconds it
 shows on the counter iPad and in the kitchen. Press **Start making**, then **Done**, and watch the phone and the TV follow.
 
+![The order on a phone](img/setup-9-phone-order.png)
+
 ![The order on the counter iPad](img/setup-10-ipad-order.png)
 
 ## Good to know
 
-- **Payments are pretend in this version.** Staff check a PromptPay transfer by eye; nothing checks the bank yet.
-  Points and the shop wallet are worked out on the customer's phone, so don't sell wallet top-ups yet.
+- **Nothing checks the bank yet.** In test mode the payment screens are pretend. With test mode off, staff check
+  each PromptPay transfer by eye and tap **Mark paid**. The server checks every order total and every stamp and point,
+  but there is no real wallet top-up yet, so don't sell wallet credit.
 - **Pickup only.** POS Craft is for order-ahead and pickup at the counter. There is no delivery or rider screen.
 - **Free limits.** Cloudflare's free plan allows 100,000 requests a day. Each open shop screen checks for new orders
   about every 2.5 seconds (every 20 seconds when hidden). Three shop screens open for 12 hours use about 50,000 a day.

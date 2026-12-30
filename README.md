@@ -4,10 +4,11 @@ Free, open-source ordering and POS for food and drink shops in Thailand: tea, co
 Customers order ahead for pickup in LINE or a web browser. The shop runs orders, kitchen screen, counter POS,
 pickup TV screen, menu and members from the same app.
 
-> **Status: v0.3 preview.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders through your
-> own database, and store screens need a shop login. Customers can sign in with LINE. Payments: a test mode with
-> pretend payment screens, or real mode where customers pay at the counter or by your PromptPay QR and staff tap
-> **Mark paid**. Nothing checks the bank automatically yet, so treat it as a pilot, not a finished till.
+> **Status: 0.6.3, ready for a pilot.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders
+> through your own database, and store screens need a shop login. Works for a cafe (order ahead, pick up) and for a
+> restaurant (a QR on every table, one bill per table). Customers order in LINE or a web browser. Payments: a test mode
+> with pretend payment screens, or real mode where customers pay at the counter or by your PromptPay QR and staff tap
+> **Mark paid**. Nothing checks the bank automatically yet, so staff check each transfer by eye.
 
 ภาษาไทย: แอปสั่งอาหารและเครื่องดื่มล่วงหน้าและระบบหน้าร้าน ใช้ฟรี โอเพนซอร์ส ลูกค้าสั่งผ่าน LINE หรือเว็บแล้วมารับที่ร้าน ออเดอร์จากมือถือลูกค้าขึ้นที่ iPad หน้าร้าน
 จอครัว และจอเรียกคิวพร้อมกัน ติดตั้งด้วยปุ่มเดียว ไม่ต้องดาวน์โหลดลงคอมพิวเตอร์
@@ -28,8 +29,21 @@ Then follow the step-by-step guide, with what you see on each screen: **[docs/SE
 Pick the kind of shop at setup. A **cafe** takes orders ahead for pickup at the counter. A **restaurant** also has
 tables: each table has its own QR poster, every order shows the table number, all orders at a table go on one bill,
 and staff tap **Close table** after the guests pay. Guests get a table bar, a restaurant menu, **My table** (the bill)
-and **Call staff**; staff get a floor view of tables and a kitchen screen where cooks tick off each dish. An optional 4-digit table code (given when seating) stops orders
-from a photo of the QR. Steps: [docs/SETUP.md](docs/SETUP.md#a-restaurant-with-tables).
+and **Call staff**; staff get a floor view of tables and a kitchen screen where cooks tick off each dish. An optional
+4-digit table code (given when seating) stops orders from a photo of the QR. When staff close the table, every guest
+phone at it clears straight away and shows a thank-you card with the receipt. Steps:
+[docs/SETUP.md](docs/SETUP.md#a-restaurant-with-tables).
+
+Customers see their past orders and receipts on the **Me** page, in a cafe and in a restaurant. Every order stays in
+your database for the Sales tab and your tax records.
+
+## Rewards and home page slides
+
+Turn **Rewards** on or off in Shop setup. A cafe gives a stamp card: one stamp a drink, a free drink when the card is
+full (10 by default, you pick the number). A restaurant gives points on the final bill: 1 point for every ฿100 by
+default, and you pick how much a point takes off. The server checks every stamp and point, so a phone can't give
+itself more. The 3 slides at the top of the customer home page are yours too: a title, a line of text and a picture
+(1200 × 600 px) each.
 
 ## Receipts and sales
 
@@ -38,7 +52,8 @@ shop prints, and a sales dashboard by day, week and month with top items and pay
 
 ## Put your shop online (no download, no computer needed)
 
-Pick one button. It copies POS Craft into your own account and puts it online. Then open your new address and a
+Pick one button. It copies POS Craft into your own account and puts it online. Step by step with pictures:
+[docs/SETUP.md](docs/SETUP.md). Then open your new address and a
 setup screen walks you through the rest (shop name, branch, owner password, connect devices).
 
 | | Button | Accounts you need | Database |
@@ -47,6 +62,9 @@ setup screen walks you through the rest (shop name, branch, owner password, conn
 | App on Netlify, data in Supabase | [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/pinkmerry/pos-craft) | Netlify + Supabase + GitHub (all free) | Supabase |
 | App on Vercel, data in Supabase | [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fpinkmerry%2Fpos-craft&env=SUPABASE_URL,SUPABASE_SECRET_KEY&envDescription=Your%20Supabase%20project%20URL%20and%20secret%20key%20(Settings%20%3E%20API%20Keys).&envLink=https%3A%2F%2Fgithub.com%2Fpinkmerry%2Fpos-craft%2Fblob%2Fmain%2Fdocs%2FCLOUDS.md%23vercel) | Vercel + Supabase + GitHub (all free to start) | Supabase |
 | AWS, Alibaba Cloud, Google Cloud or your own server | Guide: [docs/CLOUDS.md](docs/CLOUDS.md) | That cloud | A file on the server, or Supabase |
+
+Shop in Thailand or nearby? Before you press the Cloudflare button, make the database yourself in Asia-Pacific so
+every screen answers faster ([how](docs/SETUP.md#optional-make-it-faster-in-thailand-database-in-asia-pacific)).
 
 You can also keep the app on Cloudflare and the data in Supabase: add two settings after deploying
 ([how](docs/CLOUDS.md#cloudflare-with-supabase)).
@@ -62,8 +80,9 @@ good for a look and for training staff. (The demo shows 21 sample branches; your
 
 ## Store QR codes
 
-After setup, open **Shop setup > Store QR posters** (`/qr.html`), pick the branch and print. The QR opens the order app
-at that branch, locked to it, ready for pickup. It uses your site's own address, so add your own domain before you print.
+After setup, press **QR posters** in Shop setup (`/qr.html`) and print. A cafe gets one poster for the counter; a
+restaurant gets one for every table and one for takeaway. The QR opens the order app at that branch (and table),
+locked to it. It uses your site's own address, so add your own domain before you print.
 
 ![Store QR poster](docs/qr-poster.png)
 
@@ -76,7 +95,9 @@ members stay as they are. Step by step and what's new: [docs/UPDATE.md](docs/UPD
 ## LINE login and rich menu
 
 Paste one LIFF ID in **Shop setup > LINE** and your shop opens inside LINE with the customer signed in, so member cards
-follow them and you keep a customer list. A ready-made rich menu picture and its three links come with it.
+follow them and you keep a customer list. Table posters work in LINE too. Orders a customer placed as a guest move to
+their LINE account when they sign in. A ready-made rich menu picture and its three links come with it, and POS Craft
+can put the menu on your LINE account for you.
 Step by step: [docs/LINE.md](docs/LINE.md).
 
 ## Payments: test mode or real
@@ -97,20 +118,23 @@ at any time. Customer phones never see store screens, other people's names or pi
 
 | Free (this repo) | POS Craft Pro (hosted, monthly) |
 | --- | --- |
-| 1 shop with 1 branch, customer ordering for pickup | Many branches with one owner view |
-| Orders, kitchen screen, counter POS, pickup TV screen | LINE campaigns and broadcasts to member segments |
-| Menu editor, sold-out, pause store, store QR posters | Order-ready messages in LINE |
-| Members, points, coupons; LINE login, rich menu picture | Member segments and coupons by segment |
-| PromptPay QR or pay at the counter, staff mark paid | Payment gateway with auto-confirm and refunds |
-| Install as an app, opens offline | Sales reports, export, backups, support |
+| 1 shop with 1 branch: a cafe (pickup) or a restaurant (tables) | Many branches with one owner view |
+| Orders, kitchen screen, counter POS, pickup TV screen, table bills | LINE campaigns and broadcasts to member segments |
+| Menu editor, sold-out, pause store, table and store QR posters | Order-ready messages in LINE |
+| Members, stamp card or points, LINE login, rich menu, home slides | Member segments and coupons by segment |
+| Service charge, VAT, online receipts, sales by day, week and month | Payment gateway with auto-confirm and refunds |
+| PromptPay QR or pay at the counter, staff mark paid; staff accounts | Advanced reports, backups, support |
+| Install as an app, opens offline | |
 
 Pro modules are not in this repo. See [COMMERCIAL.md](COMMERCIAL.md).
 
 ## Roadmap
 
-- **Done in v0.3:** pickup only (delivery screens removed), the shop's own name everywhere, LINE login (LIFF) with a
-  rich menu picture, PromptPay QR with the shop's number, test mode for payments.
-- **Next:** menu photos in the setup screen, Thai/English switch, receipt printer.
+- **Done:** cafe and restaurant modes, table QR and one bill per table, kitchen screen, staff accounts, service charge,
+  VAT, receipts and sales, LINE login with rich menu, rewards and home slides set by the owner, server checks on every
+  order and member card, one-press updates. What changed in each version: [docs/UPDATE.md](docs/UPDATE.md#whats-new).
+- **Next:** restaurant point value and cap settings, an automatic PromptPay slip check, Thai/English switch, receipt
+  printer.
 
 ## How it is built
 
@@ -120,7 +144,7 @@ Pro modules are not in this repo. See [COMMERCIAL.md](COMMERCIAL.md).
 - `server/stores.js` database plugs: Cloudflare D1, Supabase; `server/store-file.js` a SQLite file for Docker.
 - `worker.js` + `wrangler.jsonc` Cloudflare; `netlify/` + `netlify.toml` Netlify; `api/` + `vercel.json` Vercel;
   `server/node.js` + `Dockerfile` your own server.
-- Adding another database means writing one more plug with the same eight calls (see the top of `server/stores.js`).
+- Adding another database means writing one more plug with the same small set of calls (see the top of `server/stores.js`).
 
 ## Run the install test
 
@@ -131,7 +155,8 @@ node scripts/test-install.cjs http://localhost:8080    # on a fresh, empty insta
 ```
 
 It clicks through setup, connects an iPad by QR, orders from a phone by scanning a branch poster, and checks the order
-reaches the iPad and the TV. Results from our run are in [docs/TESTING.md](docs/TESTING.md).
+reaches the iPad and the TV. The other tests (tables, sales, LINE, QR codes, every screen size) and our latest results
+are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Licence
 
