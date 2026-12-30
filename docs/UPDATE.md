@@ -55,6 +55,41 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.6.4 (Dec 30, 2026)
+
+A second full review before the free release, by four reviewers at once (security, server and database, customer side,
+store side). Everything they could prove is fixed and has a test (`scripts/test-security.cjs`, 26 checks).
+
+- **Safer orders:** a customer phone can no longer send fields only the shop sets (locker, paid time, award), so nothing
+  it sends can run on the store screens. With test mode off, every new order waits for **Mark paid**, also a ฿0 one.
+  A discount must be a real stamp-card coupon on that phone's own member card, and points must really be there; both
+  are used up on the card at once. A branch, a menu colour or a sweetness that is not what it should be is refused or dropped.
+- **Table codes hold:** other phones no longer get a table's session in the live feed, only a tag, so nobody can order
+  onto another table's bill, call a server for it or open its bill without the code.
+- **Points and stamps:** a finished order earns once, kept on the server, so clearing the card and adding it again
+  earns nothing. Points from a cancelled order come back once. A real shop gives no extra check-in or welcome points,
+  and no coupons the owner never set up (the ฿20 welcome and 15% coupons are gone from real shops).
+- **No lost updates:** a kitchen tick or any write sent from an older copy on a slow tablet keeps Mark paid, Close table
+  and the newest status.
+- **Close table** asks *paid cash* or *paid PromptPay* when the bill is not paid yet, so Sales shows how tables paid.
+  It closes exactly the orders the screen showed: if a new order just came in, it says so and waits.
+- **You can't lose a bill by removing tables:** Shop setup refuses fewer tables while a table above the new number still has an open bill.
+- **The customer sees when an order did not go through,** with the reason, and keeps their cart, coupon and points.
+- **Opening hours past midnight** (for example 17:00 to 02:00) work.
+- **Real shops show no demo leftovers:** no group order, demo slides, wallet top-up slide, made-up ratings and reviews,
+  scan simulator, demo map or demo places. Join and checkout talk about the shop's own stamp card or points.
+- **Store screens:** today's sales on Admin are paid orders only; a restaurant's Admin tab has no drink-making
+  settings; members show the shop's own stamp goal; menu prices up to ฿100,000; every order card shows its total and any
+  discount; the kitchen keeps an order still cooking after midnight; the Sales file has a Discount column and says
+  whether VAT is included or added.
+- **Shop setup:** the slides editor reads each slide directly, so it works however many orders the shop has. Only the
+  owner can change slides. The QR poster page adds `https://` to a site address typed without it.
+- **Faster and lighter:** each poll reads only what changed (it used to read every order ever kept), and Supabase lists
+  are read page by page past 1000 rows. Deleted menu items stay marked as deleted, so a tablet that was off hears about them.
+- **Sign-in limits per address only:** wrong passwords make that one address wait 10 minutes; nobody can lock the owner
+  out for everyone any more. Each cloud now passes its own trusted address, so a made-up header cannot get round the limit.
+  Table codes allow more tries per Wi-Fi (a busy restaurant shares one address). Bodies over 1.5 MB are refused.
+
 ### 0.6.3
 
 - **Rewards you set up:** Shop setup > Shop > Customer app has a **Rewards** switch. A cafe gives a stamp for every drink and a free drink when the card is full (10 drinks by default; you pick the number). A restaurant gives 1 point for every ฿100 of the final bill, after service charge, VAT and discounts (you pick the baht, and how much a point takes off when used). Off hides the Rewards tab, points, stamps and coupons.

@@ -1,17 +1,25 @@
 # Test results
 
-## Latest run (POS Craft 0.6.3, Dec 29 to 30, 2026)
+## Latest run (POS Craft 0.6.4, Dec 30, 2026)
 
 All on Cloudflare's own local runtime (`npx wrangler dev`, local D1), each on a fresh, empty database.
 
 | Test | What it covers | Result |
 | --- | --- | --- |
-| `scripts/test-install.cjs` | Setup, connect devices, staff, phone order, pickup TV, test mode off, install as an app | 56/56 (Dec 30) |
+| `scripts/test-install.cjs` | Setup, connect devices, staff, phone order, pickup TV, test mode off, install as an app | 56/56 |
 | `scripts/test-sales.cjs` | Service charge, VAT, receipts on both sides, counter sales, Sales tab and CSV, rewards on and off, slides, points rules, cheating totals refused | 50/50 |
 | `scripts/test-tables.cjs` | Restaurant: table codes, many tables at once, one bill per table, Close table clears every guest phone, order history on Me, LIFF table links | 45/45 |
+| `scripts/test-security.cjs` | What a customer phone, a stranger or a stale tablet must not do: shop-only order fields, made-up discounts and points, coupons, earning twice, table code bypass, stale writes, Close table with an unseen order, removing a table with a bill, slides and menu colours, sign-in limits, huge bodies | 26/26 |
 | `scripts/test-line.cjs` | LINE login with a stand-in for LINE, guest orders moving to LINE, sign-in inside LINE's browser, an expired LINE sign-in | all passed |
-| `scripts/test-layout.cjs` | Every screen at 10 sizes, 320 px phone to 1920 px screen | 610/610 |
-| `scripts/test-qr.cjs` | Every QR code the app draws, read back small and blurred | 15/15 (Dec 30) |
+| `scripts/test-layout.cjs` | Every screen at 10 sizes, 320 px phone to 1920 px screen | 602/602 |
+| `scripts/test-qr.cjs` | Every QR code the app draws, read back small and blurred | 15/15 |
+
+Before this run, four reviewers checked the code at the same time, each from one side: security (OWASP), the server
+and database, the customer side in a browser, and the store side with Shop setup, QR posters and the QR library.
+Everything they proved is fixed in 0.6.4 and covered by a check above. What was left for later: the server does not
+yet price each line from the menu (staff see each order's total and discount on its card), opening hours and Pause are
+checked on the phone, the customer screens are in English, and first-run setup is open until you finish it (set
+`SETUP_CODE` to lock it, see CLOUDS.md).
 
 The live test shop on Cloudflare was also checked by hand in Chrome and in LINE on a phone.
 

@@ -844,10 +844,10 @@ const R_BANNERS = [
   { t: 'Save room for mango', s: 'Mango sticky rice, the season’s best', a: 'item', v: 'mango-sticky', bg: 'linear-gradient(150deg,#9a6a12,#f2c14e)' },
 ];
 function plateSVG(m) {
-  return `<svg viewBox="0 0 80 80" aria-hidden="true"><ellipse cx="40" cy="44" rx="34" ry="30" fill="#fff" stroke="#e2dccf"/><ellipse cx="40" cy="44" rx="25" ry="21" fill="${m.t || '#f3efe6'}"/><path d="M22 46 Q28 30 40 32 Q54 30 58 46 Q50 58 40 57 Q28 58 22 46Z" fill="${m.c}"/><circle cx="33" cy="41" r="2.6" fill="#fff" opacity=".55"/><circle cx="46" cy="38" r="2" fill="#fff" opacity=".45"/><path d="M47 47 q4 -3 7 0" stroke="#3f7d3a" stroke-width="2" fill="none"/></svg>`;
+  return `<svg viewBox="0 0 80 80" aria-hidden="true"><ellipse cx="40" cy="44" rx="34" ry="30" fill="#fff" stroke="#e2dccf"/><ellipse cx="40" cy="44" rx="25" ry="21" fill="${esc(m.t || '#f3efe6')}"/><path d="M22 46 Q28 30 40 32 Q54 30 58 46 Q50 58 40 57 Q28 58 22 46Z" fill="${esc(m.c)}"/><circle cx="33" cy="41" r="2.6" fill="#fff" opacity=".55"/><circle cx="46" cy="38" r="2" fill="#fff" opacity=".45"/><path d="M47 47 q4 -3 7 0" stroke="#3f7d3a" stroke-width="2" fill="none"/></svg>`;
 }
 function glassSVG(m) {
-  return `<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M22 14 H58 L53 72 Q40 75 27 72Z" fill="#fff" stroke="#d9d3c6"/><path d="M24.6 30 H55.4 L52.5 71 Q40 74 27.5 71Z" fill="${m.c}"/><rect x="31" y="34" width="7" height="7" rx="1.5" fill="#fff" opacity=".5"/><rect x="42" y="40" width="7" height="7" rx="1.5" fill="#fff" opacity=".4"/></svg>`;
+  return `<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M22 14 H58 L53 72 Q40 75 27 72Z" fill="#fff" stroke="#d9d3c6"/><path d="M24.6 30 H55.4 L52.5 71 Q40 74 27.5 71Z" fill="${esc(m.c)}"/><rect x="31" y="34" width="7" height="7" rx="1.5" fill="#fff" opacity=".5"/><rect x="42" y="40" width="7" height="7" rx="1.5" fill="#fff" opacity=".4"/></svg>`;
 }
 
 const TABLES = REAL && !!(PosCraftDB.shop && PosCraftDB.shop.kind === 'restaurant');
@@ -883,7 +883,7 @@ async function tableJoin(code) {
   const r = await PosCraftDB.call('table/join', { method: 'POST', body: { store: C.store, table: C.table, code: code || (C.tableSaved && C.tableSaved.code) || '' } }).catch(() => null);
   if (r && r.ok) {
     const changed = C.tableSess && C.tableSess !== r.json.session;
-    C.tableSess = r.json.session; C.tableSaved = { store: C.store, table: C.table, sess: C.tableSess, code: code || (C.tableSaved && C.tableSaved.code) || '', at: Date.now() };
+    C.tableSess = r.json.session; if (r.json.tag) TAGS[r.json.session] = r.json.tag; C.tableSaved = { store: C.store, table: C.table, sess: C.tableSess, code: code || (C.tableSaved && C.tableSaved.code) || '', at: Date.now() };
     lsSet('pc-table', C.tableSaved); C.tcode = ''; C.terr = '';
     if (C.sheet && C.sheet.type === 'tablecode') C.sheet = null;
     if (changed) pushNote(TL(C.table) + ': new bill', 'The table was closed after the last guests paid, so your orders start a new bill.');
@@ -898,9 +898,12 @@ function tableCodeSheetHTML() {
   <input class="inp" data-f="tcode" inputmode="numeric" maxlength="4" value="${esc(C.tcode || '')}" placeholder="0000" aria-label="Table code" style="font-size:28px;letter-spacing:10px;text-align:center">
   ${C.terr ? `<p class="small" style="color:var(--red)">${esc(C.terr)}</p>` : ''}`, `<button class="btn block" data-a="tablejoin">Start ordering</button>`);
 }
-const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && o.tableSess === sess && o.status !== 'cancelled');
+const TAGS = {};
+const tagOf = (sess) => TAGS[sess] || (TAGS[sess] = (Object.values(S.orders).find((x) => x.tableSess === sess && x.tableTag) || {}).tableTag);
+const sameBill = (o, sess) => !!sess && (o.tableSess === sess || (!!o.tableTag && o.tableTag === tagOf(sess)));
+const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && sameBill(o, sess) && o.status !== 'cancelled');
 async function loadTables(force) {
-  if (!TABLES || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
+  if (!TABLES || !PosCraftDB.isStaff() || ST.tablesBusy || (!force && ST.tablesAt && Date.now() - ST.tablesAt < 15000)) return;
   ST.tablesBusy = true; const g = ST.tablesGen = ST.tablesGen || 0; const r = await PosCraftDB.call('tables?store=' + encodeURIComponent(ST.store)).catch(() => null); ST.tablesBusy = false;
   if (r && r.ok && g === ST.tablesGen) { const key = JSON.stringify(r.json.map((t) => [t.session, t.call && t.call.at])); ST.tables = r.json; ST.tablesAt = Date.now(); if (key !== ST.tkey || (ST.tab === 'tables' && Date.now() - (ST.tablesDrawn || 0) > 60000)) { ST.tablesDrawn = Date.now(); render(true); } ST.tkey = key; }
 }
@@ -921,7 +924,7 @@ function tablesHTML() {
     ${os.filter((o) => o.status === 'ready').map((o) => `<button class="sbtn gold" data-a="adv" data-v="${esc(o.id)}">Served ${esc(o.no)} to the table</button>`).join('')}
     ${open && os.length ? `<div class="tlist">${os.map((o) => `<div><b>${esc(o.no)}</b> <span class="smut">${esc(statusName(o))}${o.unpaid ? ' · to pay' : ''}</span><br>${o.items.map((l) => `<span class="${l.done ? 'idone' : ''}">${l.qty}× ${esc(l.name)}</span>`).join('<br>')}</div>`).join('')}</div>` : ''}
     <div class="tacts">${os.length ? `<button class="sbtn" data-a="topen" data-v="${t.table}">${open ? 'Hide orders' : 'Orders'}</button>` : ''}<button class="sbtn" data-a="tpos" data-v="${t.table}">Add order</button>${os.length ? `<button class="sbtn" data-a="tbill" data-v="${t.table}">${due ? 'Bill' : 'Receipt'}</button>` : ''}
-    ${os.length || t.call || TCODE ? '' : '<!--'}<button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? (due ? 'Tap again: paid, close' : 'Tap again to close') : 'Close table'}</button>${os.length || t.call || TCODE ? '' : '-->'}</div></div>`; };
+    ${os.length || t.call || TCODE ? '' : '<!--'}${ST.closeArm === t.table && due ? `<button class="sbtn warnb" data-a="closetable" data-v="${t.table}|cash">Tap again: paid cash</button><button class="sbtn warnb" data-a="closetable" data-v="${t.table}|promptpay">Tap again: paid PromptPay</button>` : `<button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? 'Tap again to close' : 'Close table'}</button>`}${os.length || t.call || TCODE ? '' : '-->'}</div></div>`; };
   const lc = ST.lastClosed;
   return `${lc ? `<div class="panel" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px"><span style="flex:1"><b>${esc(TL(lc.table))} closed and paid.</b> <span class="smut">The receipt stays online for the guests.</span></span><button class="sbtn" data-a="lcbill">Receipt</button><button class="sbtn" data-a="lcx">OK</button></div>` : ''}<p class="smut" style="margin-top:0">Your floor. Tap <b>Orders</b> to see what a table ordered, <b>Add order</b> to order for guests without a phone, and <b>Close table</b> when they have paid: the bill ends and the next guests start a new one${TCODE ? ' with a new code' : ''}.</p>
   <div class="tlegend"><span class="t-free">Free</span><span class="t-cook">Cooking</span><span class="t-ready">Ready to serve</span><span class="t-eat">Eating</span><span class="t-call">Calling</span><span class="t-bill">Wants the bill</span></div>
@@ -954,13 +957,13 @@ function lastBillCardHTML() {
 }
 /* the customer's own finished orders: pickups, cancelled orders and closed table bills (one row per bill) */
 function orderHistHTML() {
-  const openBill = (o) => TABLES && C.tableSess && o.table === C.table && o.store === C.store && o.tableSess === C.tableSess && !o.tableClosed;
+  const openBill = (o) => TABLES && C.tableSess && o.table === C.table && o.store === C.store && sameBill(o, C.tableSess) && !o.tableClosed;
   const mine = Object.values(S.orders).filter((o) => o.customer === ME && !isLive(o) && !openBill(o)).sort((a, b) => b.createdAt - a.createdAt);
   const rows = [], seen = {};
   for (const o of mine) {
     if (o.table && o.tableSess && o.status !== 'cancelled') {
       const k = o.store + '|' + o.table + '|' + o.tableSess; if (seen[k]) continue; seen[k] = 1;
-      const all = Object.values(S.orders).filter((x) => x.store === o.store && x.table === o.table && x.tableSess === o.tableSess && x.status !== 'cancelled');
+      const all = Object.values(S.orders).filter((x) => x.store === o.store && x.table === o.table && sameBill(x, o.tableSess) && x.status !== 'cancelled');
       const due = all.some((x) => x.unpaid);
       rows.push(`<div class="line" style="align-items:center;gap:8px"><button class="linkbtn" style="flex:1;text-align:left;color:inherit" data-a="histbill" data-v="${esc(k)}"><b style="font-size:14px">${esc(TL(o.table))} · ${all.length} order${all.length > 1 ? 's' : ''}</b><div class="small">${dayLabel(o.createdAt)} ${hm(o.createdAt)} · ${baht(all.reduce((a, x) => a + x.total, 0))} · ${due ? 'not paid' : 'paid'}</div></button><button class="linkbtn" data-a="histbill" data-v="${esc(k)}">Receipt</button></div>`);
     } else {
@@ -1012,7 +1015,7 @@ function posTableHTML() {
 }
 function kitchenRHTML(wall) {
   const sid = wall ? tvStore() : ST.store, now = Date.now();
-  const today = new Date().toDateString(), os = Object.values(S.orders).filter((o) => o.store === sid && (o.status === 'paid' || o.status === 'making') && new Date(o.createdAt).toDateString() === today).sort((a, b) => a.createdAt - b.createdAt);
+  const today = new Date().toDateString(), os = Object.values(S.orders).filter((o) => o.store === sid && (o.status === 'paid' || o.status === 'making') && Date.now() - o.createdAt < 18 * 3600e3).sort((a, b) => a.createdAt - b.createdAt);
   if (!os.length) return `<div class="${wall ? 'kempty' : 'empty'}">No dishes to cook. New orders appear here by themselves.</div>`;
   return `<div class="kwall">${os.map((o) => { const age = Math.round((now - o.createdAt) / 60000), allDone = o.items.every((l) => l.done);
     return `<div class="kord ${o.status} ${age >= 20 ? 'late' : ''}"><div class="kh"><b>${o.table ? esc(TL(o.table)) : 'Takeaway'}</b><span>${esc(o.no)} · ${age} min</span></div>
@@ -1102,17 +1105,20 @@ function salesHTML() {
 function salesCSV() {
   const os = (ST.sales && ST.sales.data) || [];
   const q = (x) => '"' + String(x ?? '').replace(/"/g, '""') + '"';
-  const rows = [['Date', 'Time', 'Order', TABLES ? 'Table' : 'Channel', 'Items', 'Subtotal', 'Service charge', 'VAT', 'Total', 'Paid', 'Paid with', 'Status']].concat(os.slice().sort((a, b) => a.createdAt - b.createdAt).map((o) => [
-    bkd(o.createdAt).toISOString().slice(0, 10), hm(o.createdAt), o.no, TABLES ? (o.table ? TL(o.table) : 'Takeaway') : o.channel, (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),
-    o.subtotal ?? '', o.svc || 0, o.vat != null ? o.vat : '', o.total, o.unpaid ? 'no' : 'yes', PAYN[o.pay] || o.pay || '', o.status]));
+  const rows = [['Date', 'Time', 'Order', TABLES ? 'Table' : 'Channel', 'Items', 'Subtotal', 'Discount', 'Service charge', VATADD ? 'VAT (added)' : 'VAT (included)', 'Total', 'Paid', 'Paid with', 'Status']].concat(os.slice().sort((a, b) => a.createdAt - b.createdAt).map((o) => [
+    bkd(o.createdAt).toISOString().slice(0, 10), hm(o.createdAt), o.no, TABLES ? (o.table ? TL(o.table) : 'Takeaway') : ({ pos: 'Counter', web: 'Web', line: 'LINE' }[o.channel] || o.channel), (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),
+    o.subtotal ?? '', o.discount || 0, o.svc || 0, o.vat != null ? o.vat : '', o.total, o.unpaid ? 'no' : 'yes', PAYN[o.pay] || o.pay || '', o.status]));
   const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'sales-' + ST.store + '-' + bkd(salesRange(ST.sales).from).toISOString().slice(0, 10) + '-' + ST.sales.view + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-async function closeTable(n) {
+async function closeTable(n, how) {
   n = +n; if (ST.closeArm !== n) { ST.closeArm = n; render(true); clearTimeout(ST.closeT); ST.closeT = setTimeout(() => { ST.closeArm = null; render(true); }, 8000); return; }
   ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
-  for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid || o.status !== 'done' || !o.tableClosed) { const n = { ...o, tableClosed: o.tableClosed || Date.now(), unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } }; if (awardIfDone(n) === n) putOrder(n); }
-  const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
+  const bill = tableBill(ST.store, n, t.session);
+  const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n, ids: bill.map((o) => o.id), pay: how || null } }).catch(() => null);
+  if (!r || !r.ok) { pushNote(TL(n) + ' is still open', (r && r.json && r.json.error) || 'Could not reach the shop. Check the internet and try again.'); ST.tablesAt = 0; loadTables(true); render(true); return; }
+  const now = Date.now();
+  for (const o of bill) if (o.status !== 'cancelled' && o.memberId && !o.awarded) awardIfDone({ ...o, status: 'done', unpaid: false, tableClosed: now, pay: o.unpaid && how ? how : o.pay });
   ST.lastClosed = { table: n, session: t.session };
   if (r && r.ok) { ST.tablesGen = (ST.tablesGen || 0) + 1; ST.tables = ST.tables.map((x) => x.table === n ? r.json : x); ST.tablesAt = Date.now(); }
   render(true);
@@ -1301,7 +1307,7 @@ const fmtKm = (d) => (d < 1 ? Math.round(d * 1000) + ' m' : d < 100 ? d.toFixed(
 const hhmmMs = (x) => { const [h, m] = x.split(':').map(Number); return (h * 60 + m) * 60000; };
 function atTime(hhmm, dayOff = 0) { return bkMid(Date.now()) + dayOff * DAYMS + hhmmMs(hhmm); }
 /* a 24-hour store never closes; others stop taking ASAP orders 15 minutes before closing */
-function isOpen(s, t = Date.now()) { if (s.h24) return true; const d0 = bkMid(t); return t >= d0 + hhmmMs(s.open) && t < d0 + hhmmMs(s.close) - 15 * 60000; }
+function isOpen(s, t = Date.now()) { if (s.h24) return true; const d0 = bkMid(t), op = hhmmMs(s.open), cl = hhmmMs(s.close); return cl > op ? t >= d0 + op && t < d0 + cl - 15 * 60000 : t >= d0 + op || t < d0 + cl - 15 * 60000; }
 function openLine(s) {
   const now = Date.now();
   if (s.h24) return 'Open 24 hours';
@@ -1361,8 +1367,9 @@ const mem = () => S.members[ME] || newMember();
 const listeners = {};
 const on = (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); };
 const emit = (ev, ...a) => { (listeners[ev] || []).forEach((fn) => fn(...a)); };
-function write(path, doc, quiet) { crmMemo = null; if (live && db) db.doc(path).set(doc).then(syncOk, () => { if (!quiet) flashSync('Could not save · check the connection'); }); else saveLocal(path, doc); }
-function putOrder(o) { S.orders[o.id] = o; write('orders/' + o.id, o); }
+function write(path, doc, quiet) { crmMemo = null; if (live && db) { const p = db.doc(path).set(doc); p.then(syncOk, () => { if (!quiet) flashSync('Could not save · check the connection'); }); return p; } saveLocal(path, doc); return null; }
+let LASTPUT = null;
+function putOrder(o) { S.orders[o.id] = o; return (LASTPUT = write('orders/' + o.id, o)); }
 function putMenuItem(m) { S.menu = { ...S.menu, [m.id]: m }; rebuildMenu(); write('menu/' + m.id, m); }
 function putCfg() { write('config/store', S.cfg); }
 function putMember(m) { S.members[m.id] = m; write('members/' + m.id, m); }
@@ -1491,7 +1498,7 @@ const cups = (o) => o.items.reduce((s, l) => s + (isSnack(l) ? 0 : l.qty), 0);
 const cartCups = (cart) => cart.reduce((s, l) => s + (isSnack(l) ? 0 : l.qty), 0);
 function slotList(storeId, day) {
   const s = store(storeId);
-  const open = atTime(s.open, day), close = atTime(s.close, day) - 15 * 60000;
+  const open = atTime(s.open, day), close = atTime(s.close, day) + (hhmmMs(s.close) <= hhmmMs(s.open) ? 864e5 : 0) - 15 * 60000;
   let t = day === 0 ? Math.max(Date.now() + 20 * 60000, open) : open;
   t = Math.ceil(Math.floor(t / 60000) / 10) * 600000;
   const out = [];
@@ -1712,10 +1719,10 @@ function cupSVG(m) {
   if (TABLES && !m.glass && m.cat !== 'drink') return plateSVG({ ...m, c: m.c && m.c !== '#e8d5b0' ? m.c : '#d98b3a', t: m.t && m.t !== '#fffaf0' ? m.t : '#f6e3c8' });
   if (m.glass) return glassSVG(m);
   if (m.snack) {
-    return `<svg viewBox="0 0 80 80" aria-hidden="true"><ellipse cx="40" cy="58" rx="28" ry="9" fill="#e6dcc8"/><path d="M14 46 Q40 30 66 46 L60 58 Q40 64 20 58Z" fill="${m.c}"/><ellipse cx="40" cy="46" rx="26" ry="8" fill="${m.id === 'egg-tart' ? '#f9dd7c' : '#cfe0a6'}"/>${m.id === 'egg-tart' ? '<ellipse cx="36" cy="45" rx="8" ry="3" fill="#c98a2b" opacity=".6"/>' : ''}</svg>`;
+    return `<svg viewBox="0 0 80 80" aria-hidden="true"><ellipse cx="40" cy="58" rx="28" ry="9" fill="#e6dcc8"/><path d="M14 46 Q40 30 66 46 L60 58 Q40 64 20 58Z" fill="${esc(m.c)}"/><ellipse cx="40" cy="46" rx="26" ry="8" fill="${m.id === 'egg-tart' ? '#f9dd7c' : '#cfe0a6'}"/>${m.id === 'egg-tart' ? '<ellipse cx="36" cy="45" rx="8" ry="3" fill="#c98a2b" opacity=".6"/>' : ''}</svg>`;
   }
   const boba = m.boba ? [20, 30, 40, 50, 60, 26, 36, 46, 56].map((x, i) => `<circle cx="${x}" cy="${i < 5 ? 66 : 61}" r="3.2" fill="#3b2314"/>`).join('') : '';
-  return `<svg viewBox="0 0 80 80" aria-hidden="true"><rect x="47" y="2" width="5" height="26" rx="2" fill="#1f5a43" transform="rotate(12 49 15)"/><path d="M16 22 H64 L58 74 Q40 78 22 74Z" fill="#fff" stroke="#d9d3c6"/><path d="M18.5 38 H61.5 L58 73 Q40 77 22 73Z" fill="${m.c}"/><path d="M17.3 28 H62.7 L61.6 38 H18.4Z" fill="${m.t || '#fff'}"/>${boba}<rect x="13" y="18" width="54" height="6" rx="3" fill="#1f5a43"/><text x="40" y="56" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" opacity=".85" font-family="Outfit,sans-serif">TEA</text></svg>`;
+  return `<svg viewBox="0 0 80 80" aria-hidden="true"><rect x="47" y="2" width="5" height="26" rx="2" fill="#1f5a43" transform="rotate(12 49 15)"/><path d="M16 22 H64 L58 74 Q40 78 22 74Z" fill="#fff" stroke="#d9d3c6"/><path d="M18.5 38 H61.5 L58 73 Q40 77 22 73Z" fill="${esc(m.c)}"/><path d="M17.3 28 H62.7 L61.6 38 H18.4Z" fill="${esc(m.t || '#fff')}"/>${boba}<rect x="13" y="18" width="54" height="6" rx="3" fill="#1f5a43"/><text x="40" y="56" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" opacity=".85" font-family="Outfit,sans-serif">TEA</text></svg>`;
 }
 const ICON = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H5v-9"/></svg>',
@@ -1770,7 +1777,7 @@ function mapSVG(pins, me, route, B = BOUNDS) {
   <path d="M40 0 C60 40 20 70 60 100 C95 125 70 160 110 190 C130 205 150 212 170 220" fill="none" stroke="#bcd6e6" stroke-width="12"/>
   <g stroke="#fff" stroke-width="5" fill="none"><path d="M0 70 H360"/><path d="M0 130 C120 120 220 140 360 150"/><path d="M150 0 V220"/><path d="M250 0 C240 80 270 150 300 220"/></g>
   <g stroke="#e2e5dc" stroke-width="2" fill="none"><path d="M0 40 H360M0 100 H360M0 190 H360M90 0 V220M210 0 V220M320 0 V220"/></g>
-  <text x="8" y="214" font-size="9" fill="#8a8a80" font-family="Outfit">Bangkok · demo map</text>${rt}${pinSvg}${meSvg}</svg>`;
+  <text x="8" y="214" font-size="9" fill="#8a8a80" font-family="Outfit">${REAL ? '' : 'Bangkok · demo map'}</text>${rt}${pinSvg}${meSvg}</svg>`;
 }
 
 /* ---------- modals ---------- */
@@ -1892,11 +1899,16 @@ function tabbar() {
 const back = (to, label) => `<button class="linkbtn" data-a="go" data-v="${to}">‹ ${label}</button>`;
 
 /* ---------- customer: home ---------- */
-const BANNERS = TABLES ? R_BANNERS : [
+const REAL_BANNERS = () => [
+  { t: 'Welcome to ' + SHOPNAME(), s: TABLES ? 'Order from your phone, and we bring it to your table' : 'Order ahead and pick up at the counter', a: 'go', v: 'menu', bg: 'linear-gradient(150deg,#1f5a43,#2f7a5c)' },
+  { t: TABLES ? 'Order more any time' : 'Skip the line', s: TABLES ? 'Everything goes on one bill for your table' : 'We start making it when you order', a: 'go', v: 'menu', bg: 'linear-gradient(150deg,#6b4a1f,#d8b27a)' },
+];
+const BANNERS = REAL ? REAL_BANNERS() : TABLES ? R_BANNERS : [
   { t: 'Osmanthus season', s: 'New roasted oolong latte with osmanthus flowers', a: 'item', v: 'osmanthus', bg: 'linear-gradient(150deg,#6b4a1f,#d8b27a)' },
   { t: 'Drink together', s: 'Start a group order and share it in LINE', a: 'group', v: '', bg: 'linear-gradient(150deg,#1f5a43,#2f7a5c)' },
   { t: 'Top up ฿500, get ฿50', s: 'Shop Wallet pays in one tap', a: 'go', v: 'wallet', bg: 'linear-gradient(150deg,#7c4a8c,#e0475a)' },
 ];
+const JOINLINE = () => !REWARDS ? 'Free. Keep your orders and receipts in one place.' : STAMPS ? `Free. Get a stamp for every drink: ${STAMPN} stamps give you 1 free drink.` : `Free. Get 1 point for every ${baht(BPP)} you pay, and use points on your next bill.`;
 const SLIDE_IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 function banners() {
   const own = REAL ? [1, 2, 3].map((n) => S.slides && S.slides[n]).filter((x) => x && x.on && x.t) : [];
@@ -1917,18 +1929,18 @@ function homeHTML() {
   <div class="lift">
     ${live1 ? `<button class="card livecard" data-a="open" data-v="${esc(live1.id)}"><span class="n">${esc(live1.no)}</span><span style="flex:1"><b>${esc(statusName(live1))}</b><span class="small">${esc(store(live1.store).name)} · tap for live status</span></span><span class="linkbtn">View ›</span></button>` : ''}
     <div class="card storecard"><span style="color:var(--tea)">${ICON.pin}</span><div style="flex:1"><div class="nm">${esc(s.name)} <span class="small">${d != null && !C.scanned ? esc(fmtKm(d)) : ''}</span></div><div class="pickwhy ${autoPicked() ? 'auto' : ''}">${C.scanned ? 'Scanned at this store' : autoPicked() ? (loc ? 'Nearest open store · picked for you' : 'Suggested store · turn on location for the nearest') : 'Your pick'}${!autoPicked() && !C.scanned && s.id !== nearestOpen() ? ` · <button class="linkbtn" data-a="usenearest">Use nearest</button>` : ''}</div><div class="small">${esc(openLine(s))}</div><div style="margin-top:4px">${!open ? '<span class="busy hi">Closed now · you can pre-order</span>' : (() => { const bl = busyLevel(s); return `<span class="lvl ${bl.k}">${esc(bl.t)}</span>`; })()}</div></div><button class="linkbtn" data-a="go" data-v="stores">Change</button></div>
-    ${!loc ? `<button class="card locask" data-a="sheet" data-v="loc"><b>Find the nearest store</b><span class="small">Allow location to sort stores by distance</span></button>` : ''}
+    ${!loc && !REAL ? `<button class="card locask" data-a="sheet" data-v="loc"><b>Find the nearest store</b><span class="small">Allow location to sort stores by distance</span></button>` : ''}
     <div class="bigchoice"><button data-a="start" data-v="pickup">${ICON.bag}<b>Pickup</b><span class="small">Order ahead, skip the line</span></button>${REAL ? '' : `<button data-a="start" data-v="delivery">${ICON.scooter}<b>Delivery</b><span class="small">From ${baht(15)} within 5 km</span></button>`}</div>
-    <div class="quick"><button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button>${LIVEPAY ? '' : `<button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button>`}${REWARDS ? `<button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button>` : ''}</div>
+    <div class="quick">${REAL ? '' : `<button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button>`}${LIVEPAY ? '' : `<button data-a="go" data-v="wallet"><b>${baht(m.wallet)}</b><span>Wallet</span></button>`}${REWARDS ? `<button data-a="go" data-v="rewards"><b>${coupons}</b><span>Coupons</span></button>` : ''}</div>
   </div>
   <div class="sec">
     ${m.usual ? (() => { const it = item(m.usual.itemId); return it ? `<h3>Your usual</h3><div class="card usual">${cupSVG(it)}<div style="flex:1"><b>${esc(it.name)}</b><div class="small">${esc(optText(m.usual))}</div></div><button class="btn" data-a="usual">Order</button></div>` : ''; })() : ''}
     ${m.joined && REWARDS ? `<button class="member" data-a="go" data-v="rewards"><div><div class="small" style="color:#cdbf9f">${esc(m.name)}</div><div class="lv">${REAL ? (STAMPS ? 'Stamp card' : 'Points') : esc(lv.name)}</div><div class="small" style="color:#cdbf9f">${REAL ? (STAMPS ? `${m.stamps}/${STAMPN} stamps · ${STAMPN - m.stamps} more for a free drink` : `1 point for every ${baht(BPP)}`) : `${m.stamps}/10 stamps · ${nextLevel(m.life) ? (nextLevel(m.life).min - m.life) + ' pts to ' + nextLevel(m.life).name : 'top level'}`}</div></div><div><div class="pts">${REAL && STAMPS ? m.stamps : m.points}</div><div class="small" style="color:#cdbf9f;text-align:right">${REAL && STAMPS ? 'stamps' : 'points'}</div></div></button>`
-      : `<div class="card joincard"><div style="flex:1"><b>Join Member, free</b><div class="small">Get ฿20 off your first app order, points on every cup and a birthday drink.</div></div><button class="btn gold" data-a="join">Join</button></div>`}
+      : `<div class="card joincard"><div style="flex:1"><b>Join Member, free</b><div class="small">${REAL ? JOINLINE().replace(/^Free\. /, '') : 'Get ฿20 off your first app order, points on every cup and a birthday drink.'}</div></div><button class="btn gold" data-a="join">Join</button></div>`}
     <h3>${mine.length ? 'New and seasonal' : 'Must try: this month’s top drinks'}</h3>
     <div class="hscroll">${picks.map((x, i) => `<button class="pick" data-a="item" data-v="${x.id}">${!mine.length && x.rank ? `<span class="rk">TOP ${x.rank}</span>` : ''}${cupSVG(x)}<b>${esc(x.name)}</b><span class="price">${baht(x.p)}</span></button>`).join('')}</div>
     <h3>Offers for you</h3>
-    ${!REWARDS ? '' : myCoupons().slice(0, 2).map((c) => `<div class="banner"><div style="flex:1"><b>${esc(COUPONS[c.id].title)}</b><div class="small">In your coupons · picked for you at checkout</div></div></div>`).join('') || `<div class="banner"><div style="flex:1"><b>Join to unlock coupons</b><div class="small">Members get a ฿20 welcome coupon</div></div></div>`}
+    ${!REWARDS ? '' : myCoupons().slice(0, 2).map((c) => `<div class="banner"><div style="flex:1"><b>${esc(COUPONS[c.id].title)}</b><div class="small">In your coupons · picked for you at checkout</div></div></div>`).join('') || (REAL ? '' : `<div class="banner"><div style="flex:1"><b>Join to unlock coupons</b><div class="small">Members get a ฿20 welcome coupon</div></div></div>`)}
     <div style="height:24px"></div>
   </div>`;
 }
@@ -1968,7 +1980,7 @@ function storeListHTML(list) {
 function itemRow(m, s) {
   const out = S.cfg.soldOut[m.id], busy = S.cfg.busy[s.id] && !m.snack;
   const caf = m.snack ? 0 : m.caf, band = cafBand(caf);
-  return `<div class="item ${out || busy ? 'out' : ''}" data-a="item" data-v="${m.id}">${cupSVG(m)}<div><div class="nm">${esc(m.name)}${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ''}</div><div class="th">${esc(m.th)}</div><div class="meta"><span>${m.rate ? '★ ' + m.rate : 'New'}</span><span>${m.kcal} kcal</span>${!m.snack ? `<span><i class="cafdot" style="background:${band[0]}"></i>${caf} mg caffeine</span>` : ''}</div><div class="row"><span class="price">${baht(m.p)}</span>${out ? '<span class="soldtag">Sold out</span>' : busy ? `<button class="soldtag notify" data-a="notifybusy">${C.notifyBusy[s.id] ? 'We’ll notify you' : 'Busy · notify me'}</button>` : `<button class="plus" data-a="item" data-v="${m.id}" aria-label="Add ${esc(m.name)}">+</button>`}</div></div></div>`;
+  return `<div class="item ${out || busy ? 'out' : ''}" data-a="item" data-v="${m.id}">${cupSVG(m)}<div><div class="nm">${esc(m.name)}${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ''}</div><div class="th">${esc(m.th)}</div><div class="meta">${REAL ? '' : `<span>${m.rate ? '★ ' + m.rate : 'New'}</span>`}<span>${m.kcal} kcal</span>${!m.snack ? `<span><i class="cafdot" style="background:${band[0]}"></i>${caf} mg caffeine</span>` : ''}</div><div class="row"><span class="price">${baht(m.p)}</span>${out ? '<span class="soldtag">Sold out</span>' : busy ? `<button class="soldtag notify" data-a="notifybusy">${C.notifyBusy[s.id] ? 'We’ll notify you' : 'Busy · notify me'}</button>` : `<button class="plus" data-a="item" data-v="${m.id}" aria-label="Add ${esc(m.name)}">+</button>`}</div></div></div>`;
 }
 function menuListHTML() {
   const q = C.q.trim().toLowerCase(), s = curStore(), row = (m) => itemRow(m, s);
@@ -2014,10 +2026,10 @@ function itemSheetHTML(sel, where) {
   const who = C.group && where === 'c' ? `<div class="optg"><div class="lb">This drink is for</div><div class="chips">${C.group.members.map((x) => chip(sel.who === x, 'o-who', x, esc(x))).join('')}</div></div>` : '';
   const kc = lineKcal(sel);
   return `<div class="sheetwrap" data-a="closesheet" data-w="${where}"><div class="sheet tall" data-stop="1" role="dialog" aria-label="${esc(m.name)}"><button class="close" data-a="closesheet" data-w="${where}" aria-label="Close">✕</button>
-  <div class="sb"><div class="pdhero">${cupSVG(m)}</div><h3>${esc(m.name)}</h3><div class="small">${esc(m.th)} · ${m.rate ? `★ ${m.rate} (${(m.nrev / 1000).toFixed(1)}k reviews)` : 'New, no reviews yet'}</div><p class="pdds">${esc(m.ds)}</p>
+  <div class="sb"><div class="pdhero">${cupSVG(m)}</div><h3>${esc(m.name)}</h3><div class="small">${esc(m.th)}${REAL ? '' : ' · ' + (m.rate ? `★ ${m.rate} (${(m.nrev / 1000).toFixed(1)}k reviews)` : 'New, no reviews yet')}</div><p class="pdds">${esc(m.ds)}</p>
   <div class="nutri"><div><b>${kc}</b><span>kcal for your choices</span></div>${m.snack ? '' : `<div style="flex:2">${cafMeter(lineCaf(sel))}</div>`}</div>
   ${who}${opts}
-  ${where === 'c' && m.rate ? `<div class="optg"><div class="lb">Reviews <small>from customers who ordered it</small></div>${[0, 1].map((i) => { const RV = TABLES ? R_REVIEWS : REVIEWS, r = RV[(m.id.length + i) % RV.length]; return `<div class="rev"><b>${esc(r[0])}</b> <span class="stars">${'★'.repeat(r[1])}</span><div class="small">${esc(r[2])}</div></div>`; }).join('')}</div>` : ''}
+  ${!REAL && where === 'c' && m.rate ? `<div class="optg"><div class="lb">Reviews <small>from customers who ordered it</small></div>${[0, 1].map((i) => { const RV = TABLES ? R_REVIEWS : REVIEWS, r = RV[(m.id.length + i) % RV.length]; return `<div class="rev"><b>${esc(r[0])}</b> <span class="stars">${'★'.repeat(r[1])}</span><div class="small">${esc(r[2])}</div></div>`; }).join('')}</div>` : ''}
   </div>
   <div class="sf"><div style="flex:1"><div class="price">${baht(unit * sel.qty)}</div><div class="selsum">${esc(optText(sel) || 'No options')}${m.snack ? '' : ' · ' + kc + ' kcal'}</div></div><div class="stepper"><button data-a="o-qty" data-v="-1" data-w="${where}" aria-label="Less">−</button><b>${sel.qty}</b><button data-a="o-qty" data-v="1" data-w="${where}" aria-label="More" ${sel.qty >= 20 ? 'disabled' : ''}>+</button></div><button class="btn" data-a="addcart" data-w="${where}">Add</button></div></div></div>`;
 }
@@ -2081,7 +2093,7 @@ function checkoutHTML() {
     ${TABLES && !C.table ? `<div class="warn"><b>Takeaway order</b>: you pick it up at the counter. Eating here? Scan the QR code on your table, so the order comes to the table.</div>` : ''}${when}
     <div class="card"><h4>Your order${C.group ? ' · group of ' + C.group.members.length : ''}</h4>${C.cart.map((l, i) => { const it = item(l.itemId); return `<div class="ckitem">${cupSVG(it)}<div><b style="font-size:14px">${esc(it.name)}</b>${C.group ? ` <span class="whotag">${esc(l.who)}</span>` : ''}<div class="small">${esc(optText(l))}</div></div><div style="text-align:right"><div class="price" style="font-size:14px">${baht(lineUnit(l) * l.qty)}</div><div class="stepper" style="gap:6px"><button data-a="qty" data-v="${i}" data-d="-1" aria-label="Less">−</button><b>${l.qty}</b><button data-a="qty" data-v="${i}" data-d="1" aria-label="More" ${l.qty >= 20 ? 'disabled' : ''}>+</button></div></div></div>`; }).join('')}
       <div class="small" style="margin:4px 0 8px">${C.cart.reduce((a, l) => a + lineKcal(l) * l.qty, 0)} kcal in total</div>
-      ${TABLES ? '' : `<button class="radio ${!C.straw ? 'on' : ''}" data-a="straw"><span class="r"></span><span style="flex:1"><b>No straw, please</b><div class="small">Sip lid instead · +5 green points</div></span></button>`}
+      ${TABLES ? '' : `<button class="radio ${!C.straw ? 'on' : ''}" data-a="straw"><span class="r"></span><span style="flex:1"><b>No straw, please</b><div class="small">Sip lid instead${REAL ? '' : ' · +5 green points'}</div></span></button>`}
       ${C.cart.some(isSnack) && !(TABLES && C.table) ? `<button class="radio ${C.cutlery ? 'on' : ''}" data-a="cutlery"><span class="r"></span><span><b>Fork and napkin</b></span></button>` : ''}
       <textarea rows="2" data-f="note" placeholder="Note for the store (optional)" aria-label="Note">${esc(C.note)}</textarea></div>
     ${REWARDS ? '' : '<!--'}<div class="card"><button class="rowbtn" data-a="${m.joined ? 'sheet' : 'join'}" data-v="coupon"><span style="flex:1"><b>Coupon</b><div class="small">${esc(cpTitle)}</div></span><span class="price" style="font-size:14px;color:var(--red)">${t.coupVal ? '−' + baht(t.coupVal) : ''} ›</span></button>
@@ -2093,7 +2105,7 @@ function checkoutHTML() {
       ${LIVEPAY ? '' : pm('card', 'Visa •••• 4242', 'Saved card · demo', '#1a1f71', 'VISA')}
       ${!LIVEPAY && m.joined && m.wallet < 300 ? '<button class="linkbtn" data-a="go" data-v="wallet">Top up Shop Wallet ›</button>' : ''}</div>
     <div class="card"><button class="radio ${C.etax ? 'on' : ''}" data-a="etax" style="border:0"><span class="r"></span><span style="flex:1"><b>Full tax invoice (e-Tax)</b><div class="small">${m.taxProfile ? esc(m.taxProfile.name) + ' · sent to ' + esc(m.taxProfile.email) : 'For company expenses. ' + (TABLES && C.table ? 'We email it after you pay.' : 'We email it after pickup.')}</div></span></button></div>
-    <div class="card"><div class="line"><span>Items</span><span>${baht(t.sub)}</span></div>${C.fulfil === 'delivery' ? `<div class="line"><span>Delivery (${fmtKm(t.dist)})</span><span>${baht(t.fee)}</span></div>` : ''}${t.coupVal ? `<div class="line"><span>Coupon</span><span>−${baht(t.coupVal)}</span></div>` : ''}${t.ptsVal ? `<div class="line"><span>Points (${t.ptsUse})</span><span>−${baht(t.ptsVal)}</span></div>` : ''}${chargeLinesHTML(t.svc, t.vat, 'line')}<div class="line tot"><span>${VATADD ? 'Total' : VATP ? 'Total, VAT included' : 'Total'}</span><span>${baht(t.total)}</span></div>${m.joined ? `<div class="small">You'll earn ${t.earn} points${levelOf(m.life).mult > 1 ? ' (double points)' : ''} and ${cartCups(C.cart)} stamp(s)</div>` : '<div class="small">Members earn points on this order</div>'}</div>
+    <div class="card"><div class="line"><span>Items</span><span>${baht(t.sub)}</span></div>${C.fulfil === 'delivery' ? `<div class="line"><span>Delivery (${fmtKm(t.dist)})</span><span>${baht(t.fee)}</span></div>` : ''}${t.coupVal ? `<div class="line"><span>Coupon</span><span>−${baht(t.coupVal)}</span></div>` : ''}${t.ptsVal ? `<div class="line"><span>Points (${t.ptsUse})</span><span>−${baht(t.ptsVal)}</span></div>` : ''}${chargeLinesHTML(t.svc, t.vat, 'line')}<div class="line tot"><span>${VATADD ? 'Total' : VATP ? 'Total, VAT included' : 'Total'}</span><span>${baht(t.total)}</span></div>${REAL && !REWARDS ? '' : REAL ? (m.joined ? `<div class="small">${STAMPS ? `You'll get ${cartCups(C.cart)} stamp${cartCups(C.cart) === 1 ? '' : 's'} when it is done` : `You'll earn ${t.earn} point${t.earn === 1 ? '' : 's'} when you have paid`}</div>` : `<div class="small">Members ${STAMPS ? 'collect stamps' : 'earn points'} on this order</div>`) : m.joined ? `<div class="small">You'll earn ${t.earn} points${levelOf(m.life).mult > 1 ? ' (double points)' : ''} and ${cartCups(C.cart)} stamp(s)</div>` : '<div class="small">Members earn points on this order</div>'}</div>
   </div>
   <div class="paybar"><div class="tot">${baht(t.total)}<small>${TABLES && C.table ? 'Served at ' + TL(C.table).toLowerCase() : C.fulfil === 'pickup' ? (C.slot === 'asap' ? 'Pickup as soon as possible' : 'Pickup ' + dayLabel(C.slot) + ' ' + hm(C.slot)) + (C.locker ? ' · locker' : '') : 'Delivery to ' + esc(addr().label)}</small></div><button class="btn" data-a="${needLogin ? 'needlogin' : 'placepay'}" ${blockers.length || !C.cart.length || walletShort ? 'disabled' : ''}>${needLogin ? (LIVEPAY ? 'Log in to order' : 'Log in to pay') : (LIVEPAY ? 'Place order · ' + baht(t.total) : 'Pay ' + baht(t.total))}</button></div>`;
 }
@@ -2149,7 +2161,7 @@ function orderHTML() {
   const queue = inQueue(o) && !sched ? `<div class="card"><div class="qbar"><i style="width:${Math.max(8, 100 - oa * 18)}%"></i></div><div class="bigstat" style="margin-top:8px"><div><b>${oa}</b><span class="small">orders ahead${TABLES ? '' : ' · ' + ahead + ' cups'}</span></div><div><b>${eta}</b><span class="small">estimated ${d ? 'pickup by rider' : 'ready'}</span></div></div></div>` : (inQueue(o) && sched ? `<div class="card"><div class="bigstat"><div><b>${esc(dayLabel(o.slot))}</b><span class="small">pre-order</span></div><div><b>${hm(o.slot)}</b><span class="small">your pickup time</span></div></div><div class="small" style="text-align:center;margin-top:6px">We start making it about 10 minutes before.</div></div>` : '');
   const confirm = !d && !o.locker && o.status === 'ready' ? `<div class="card gotit"><div style="flex:1"><b>Got your drinks?</b><div class="small">Tap after you collect them at the counter. The store also marks it when they hand it over.</div></div><button class="btn gold" data-a="custpicked" data-v="${esc(o.id)}">I've picked it up</button></div>`
     : d && o.status === 'delivering' ? `<div class="card gotit"><div style="flex:1"><b>Has the rider arrived?</b><div class="small">Tap when you have your order.</div></div><button class="btn gold" data-a="custpicked" data-v="${esc(o.id)}">I got my order</button></div>` : '';
-  const after = o.status === 'done' ? `<div class="card">${REWARDS ? `<div class="line"><span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span></div>` : ''}${o.rating ? `<div class="line"><span>Your rating</span><span class="stars">${'★'.repeat(o.rating.stars)}</span></div>` : `<button class="btn block" data-a="sheet" data-v="rate">Rate this order</button>`}</div>` : '';
+  const after = o.status === 'done' ? `<div class="card">${REWARDS ? `<div class="line"><span>${REAL && STAMPS ? (o.memberId ? 'Stamps' : 'Stamp card') : o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + (REAL && STAMPS ? cups(o) : o.ptsEarn) : 'Join to earn'}</span></div>` : ''}${o.rating ? `<div class="line"><span>Your rating</span><span class="stars">${'★'.repeat(o.rating.stars)}</span></div>` : `<button class="btn block" data-a="sheet" data-v="rate">Rate this order</button>`}</div>` : '';
   return `<div class="menuhead">${back('orders', 'Orders')}<div class="st"><b>${esc(s.name)}</b><span class="small">${o.table ? TL(o.table) : d ? 'Delivery' : o.locker ? 'Locker pickup' : 'Pickup'} · ${o.channel === 'line' ? 'ordered in LINE' : o.channel === 'web' ? 'ordered on the web' : 'at the counter'}</span></div></div>
   <div class="ordhead ${cls}"><div class="lbl">${o.table ? TL(o.table) + ' · order number' : d ? 'Order number' : 'Pickup number'}</div><div class="num">${esc(o.no)}</div><div class="msg">${esc(msg)}</div></div>
   <div class="sec">
@@ -2160,7 +2172,7 @@ function orderHTML() {
       ${o.svc ? `<div class="line"><span>Service charge ${o.svcPct || SVC}%</span><span>${baht(o.svc)}</span></div>` : ''}${o.vatAdded && o.vat ? `<div class="line"><span>VAT ${o.vatPct || VATP}%</span><span>${baht(o.vat)}</span></div>` : ''}<div class="line tot"><span>${o.unpaid ? 'To pay' : 'Paid'} · ${esc({ counter: o.table ? 'when you finish' : 'at the counter', promptpay: 'PromptPay', card: 'Visa 4242', linepay: 'LINE Pay', wallet: 'Shop Wallet', cash: 'Cash' }[o.pay])}</span><span>${baht(o.total)}</span></div>
       ${o.vat && !o.vatAdded ? `<div class="small" style="display:flex;justify-content:space-between"><span>VAT ${o.vatPct || VATP}% included</span><span>฿${(+o.vat).toFixed(2)}</span></div>` : ''}<div class="small">Order ${esc(o.id.slice(-8).toUpperCase())} · ${dayLabel(o.createdAt)} ${hm(o.createdAt)}${o.straw === false ? ' · no straw' : ''}${o.note ? ' · note: ' + esc(o.note) : ''}</div></div>
     <div class="actsrow">${o.status === 'paid' ? `<button class="btn ghost" data-a="custcancel" data-v="${esc(o.id)}">${o.unpaid ? 'Cancel order' : 'Cancel and refund'}</button>` : ''}<button class="btn ghost" data-a="receipt" data-v="${esc(o.id)}">Receipt</button>${o.etax ? `<span class="small">e-Tax invoice ${o.status === 'done' ? 'sent to ' + esc(o.etax.email) : 'will be emailed after pickup'}</span>` : (o.status === 'done' ? `<button class="btn ghost" data-a="sheet" data-v="etaxlater">Request e-Tax invoice</button>` : '')}<button class="btn" data-a="reorder" data-v="${esc(o.id)}">Order again</button></div>
-    ${!S.cfg.auto && inQueue(o) ? `<div class="card" style="text-align:center"><div class="small">Demo: move the order on the store side, or let the store run by itself.</div><button class="btn ghost" data-a="auto" style="margin-top:8px">Let the store run by itself</button></div>` : ''}
+    ${!REAL && !S.cfg.auto && inQueue(o) ? `<div class="card" style="text-align:center"><div class="small">Demo: move the order on the store side, or let the store run by itself.</div><button class="btn ghost" data-a="auto" style="margin-top:8px">Let the store run by itself</button></div>` : ''}
     <div style="height:16px"></div>
   </div>`;
 }
@@ -2226,7 +2238,7 @@ function walletHTML() {
   <div class="member" style="display:block"><div class="small" style="color:#cdbf9f">Balance</div><div class="pts" style="text-align:left">${baht(m.wallet)}</div><div class="small" style="color:#cdbf9f">Pay in one tap in LINE, on the web and at the counter</div></div>
   ${m.joined ? `<h3>Top up</h3><div class="mall">${TOPUPS.map((x) => `<div class="mi"><b>${baht(x.amt)}</b><span class="small">get ${baht(x.bonus)} bonus</span><button class="btn" data-a="topup" data-v="${x.amt}">Top up</button></div>`).join('')}</div>` : '<div class="card"><b>Join Member to use the wallet</b><button class="btn gold" data-a="join" style="margin-top:8px">Join</button></div>'}
   <h3>History</h3>${(m.walletLog || []).slice(0, 12).map((x) => `<div class="line"><span>${esc(x.t)}<span class="small" style="display:block">${dayLabel(x.at)} ${hm(x.at)}</span></span><span style="color:${x.amt > 0 ? 'var(--tea)' : 'inherit'}">${x.amt > 0 ? '+' : ''}${baht(x.amt)}</span></div>`).join('') || '<p class="small">No wallet activity yet.</p>'}
-  <p class="small">Demo only. A real stored-value wallet in Thailand needs a Bank of Thailand e-money licence or a partner. See the notes in the architecture page.</p></div>`;
+  <p class="small">${REAL ? 'Test mode: this wallet is pretend, so you can try paying in the app. It is not shown when the shop takes real payments.' : 'Demo only. A real stored-value wallet in Thailand needs a Bank of Thailand e-money licence or a partner. See the notes in the architecture page.'}</p></div>`;
 }
 function groupHTML() {
   const g = C.group;
@@ -2259,7 +2271,7 @@ function locSheetHTML() {
   return sheetBox('Allow “' + esc(SHOPNAME()) + '” to use your location?', `<p class="small">We use it to show the nearest store${REAL ? '' : ' and delivery fees'}. ${C.ch === 'line' ? 'LINE asks this once for the MINI App.' : 'Your browser asks this once for the site.'}</p>
   <button class="btn block" data-a="geo">Allow while using</button><button class="btn ghost block" data-a="locdeny" style="margin-top:8px">Don't allow</button>
   ${C.geoMsg ? `<div class="warn" style="margin-top:10px">${esc(C.geoMsg)}</div>` : ''}
-  <h4 style="margin:14px 0 6px">Or pick a demo spot</h4>${DEMO_LOCS.map((l, i) => `<button class="radio" data-a="demoloc" data-v="${i}"><span class="r"></span><span>${esc(l.label)}</span></button>`).join('')}`);
+  ${REAL ? '' : '<h4 style="margin:14px 0 6px">Or pick a demo spot</h4>'}${(REAL ? [] : DEMO_LOCS).map((l, i) => `<button class="radio" data-a="demoloc" data-v="${i}"><span class="r"></span><span>${esc(l.label)}</span></button>`).join('')}`);
 }
 function loginSheetHTML() {
   return sheetBox('Log in to order', `<p class="small">One account for the web and LINE: your orders, points and wallet follow you.</p>
@@ -2269,14 +2281,14 @@ function loginSheetHTML() {
 function joinSheetHTML() {
   if (REAL) {
     const j = C.join || { phone: '', name: '' };
-    return sheetBox('Join Member', `<p class="small">Free. Get a ฿20 welcome coupon and 50 points now.</p>
+    return sheetBox('Join Member', `<p class="small">${REAL ? JOINLINE() : 'Free. Get a ฿20 welcome coupon and 50 points now.'}</p>
   ${LN.loggedIn ? `<p class="small">Signed in with LINE as <b>${esc(LN.profile.name)}</b>.</p>` : `<label class="small">Your name</label><input class="inp" data-f="jname" value="${esc(j.name || '')}" placeholder="Name for your orders" aria-label="Your name">`}
   <label class="small" style="display:block;margin-top:8px">Mobile number (optional)</label><input class="inp" data-f="jphone" inputmode="tel" value="${esc(j.phone)}" placeholder="08x-xxx-xxxx" aria-label="Mobile number">
   <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="jagree" style="margin-top:3px" onchange="var b=document.querySelector('[data-a=joinverify]');if(b)b.disabled=!this.checked"><span class="small">I agree that ${esc(SHOPNAME())} keeps my ${LN.loggedIn ? 'LINE name, ' : 'name, '}phone number and orders for my member card (PDPA). I can ask the shop to delete them.</span></label>`,
     `<button class="btn block" data-a="joinverify" disabled>Join</button>`);
   }
   const j = C.join || { phone: '', sent: false, otp: '' };
-  return sheetBox('Join Member', `<p class="small">Free. Get a ฿20 welcome coupon and 50 points now.</p>
+  return sheetBox('Join Member', `<p class="small">${REAL ? JOINLINE() : 'Free. Get a ฿20 welcome coupon and 50 points now.'}</p>
   <label class="small">Mobile number</label><input class="inp" data-f="jphone" inputmode="tel" value="${esc(j.phone)}" placeholder="08x-xxx-xxxx" aria-label="Mobile number">
   ${j.sent ? `<label class="small" style="display:block;margin-top:8px">SMS code</label><input class="inp" data-f="jotp" inputmode="numeric" value="${esc(j.otp)}" placeholder="6 digits" aria-label="SMS code"><div class="small">${j.otp ? 'Code filled in from SMS (demo)' : 'Sending code…'}</div>` : ''}
   <label class="radio on" style="border:0;margin-top:8px"><span class="r"></span><span class="small">I agree to the member terms and privacy notice (PDPA)</span></label>
@@ -2288,7 +2300,7 @@ function rateSheetHTML() {
   const tags = ['Tasty', 'Fast', 'Right sweetness', 'Friendly staff', 'Too sweet', 'Waited long', 'Spilled'];
   return sheetBox('Rate your order', `<div class="bigstars">${[1, 2, 3, 4, 5].map((n) => `<button data-a="rstar" data-v="${n}" class="${n <= r.stars ? 'on' : ''}" aria-label="${n} stars">★</button>`).join('')}</div>
   <div class="chips">${tags.map((t) => `<button class="chip ${r.tags.includes(t) ? 'on' : ''}" data-a="rtag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-  <textarea rows="3" data-f="rtext" placeholder="Tell us more (optional)" aria-label="Comment">${esc(r.text)}</textarea>`, `<button class="btn block" data-a="ratesend">Send review · +10 points</button>`);
+  <textarea rows="3" data-f="rtext" placeholder="Tell us more (optional)" aria-label="Comment">${esc(r.text)}</textarea>`, `<button class="btn block" data-a="ratesend">${REAL ? 'Send review' : 'Send review · +10 points'}</button>`);
 }
 function giftSheetHTML() {
   const g = C.gift || { itemId: 'jasmine-snow', to: FRIENDS[0], code: '' };
@@ -2305,7 +2317,7 @@ function etaxSheetHTML(forOrder) {
   const p = C.tax || mem().taxProfile || { name: '', taxId: '', addr: '', branch: 'Head office', email: '' };
   const f = (k, l, ph) => `<label class="small" style="display:block;margin-top:6px">${l}</label><input class="inp" data-f="tax-${k}" value="${esc(p[k] || '')}" placeholder="${ph}" aria-label="${l}">`;
   const ok = p.name && /^\d{13}$/.test((p.taxId || '').replace(/\D/g, '')) && /@/.test(p.email || '');
-  return sheetBox(forOrder ? 'Request e-Tax invoice' : 'Tax invoice details', f('name', 'Company or full name', 'Your Company Co., Ltd.') + f('taxId', 'Tax ID (13 digits)', '0105xxxxxxxxx') + f('branch', 'Branch', 'Head office') + f('addr', 'Address', 'Address on the invoice') + f('email', 'Email for the PDF', 'name@company.com') + '<p class="small">A full tax invoice (ใบกำกับภาษีเต็มรูป) is issued by e-Tax Invoice & e-Receipt. Demo only.</p>', `<button class="btn block" data-a="${forOrder ? 'etaxsend' : 'taxsave'}" ${ok ? '' : 'disabled'}>${forOrder ? 'Request invoice' : 'Save'}</button>`, true);
+  return sheetBox(forOrder ? 'Request e-Tax invoice' : 'Tax invoice details', f('name', 'Company or full name', 'Your Company Co., Ltd.') + f('taxId', 'Tax ID (13 digits)', '0105xxxxxxxxx') + f('branch', 'Branch', 'Head office') + f('addr', 'Address', 'Address on the invoice') + f('email', 'Email for the PDF', 'name@company.com') + '<p class="small">A full tax invoice (ใบกำกับภาษีเต็มรูป) is issued by e-Tax Invoice & e-Receipt.' + (REAL ? ' The shop sends it to your email.' : ' Demo only.') + '</p>', `<button class="btn block" data-a="${forOrder ? 'etaxsend' : 'taxsave'}" ${ok ? '' : 'disabled'}>${forOrder ? 'Request invoice' : 'Save'}</button>`, true);
 }
 function cardSheetHTML() {
   const p = C.pending;
@@ -2368,7 +2380,8 @@ function startPay() {
    The order is placed with what the customer saw when they tapped Pay (store, pickup or delivery, time, payment),
    and the store's rules are checked again when the money arrives, as the real API does. */
 function finishPay() {
-  const p = C.pending; if (!p) return;
+  const p = C.pending; if (!p || C.placing) return;
+  try { const ae = document.activeElement; if (ae && ae.blur) ae.blur(); } catch (e) {}
   if (p.topup) { const amt = p.total, b = (TOPUPS.find((x) => x.amt === amt) || { bonus: 0 }).bonus; editMe((m) => { m.wallet += amt + b; m.walletLog = [{ t: 'Top up' + (b ? ' + ฿' + b + ' bonus' : ''), amt: amt + b, at: Date.now() }, ...(m.walletLog || [])].slice(0, 40); }); C.pending = null; C.screen = 'wallet'; pushNote('Wallet topped up', `${baht(amt + b)} added to Shop Wallet`); render(true); return; }
   const t = p.calc || calc(), m = mem();
   const x = p.ctx || payCtx(), s = store(x.store);
@@ -2401,6 +2414,8 @@ function finishPay() {
     straw: x.straw, cutlery: x.cutlery, etax: x.etax && m.taxProfile ? { ...m.taxProfile } : null, group: x.group,
     pickupCode: String(1000 + Math.floor(Math.random() * 9000)), pre: sched, svc: t.svc || 0, vat: t.vat || 0, svcPct: SVC, vatPct: VATP, vatAdded: VATADD, rk: rkey(), unpaid: LIVEPAY && t.total > 0, table: TABLES && C.table ? C.table : null, tableSess: TABLES && C.table ? C.tableSess : null,
   });
+  const placed = LASTPUT; LASTPUT = null;
+  const fin = () => {
   if (m.joined) editMe((y) => {
     if (t.coupKey) y.coupons = y.coupons.map((c) => c.key === t.coupKey ? { ...c, used: true } : c);
     y.points -= t.ptsUse;
@@ -2410,6 +2425,16 @@ function finishPay() {
   C.pending = null; C.cart = []; C.note = ''; C.slot = 'asap'; C.day = 0; C.coupon = 'auto'; C.usePts = false; C.group = null; C.sheet = null; C.view = o.id; C.screen = 'order';
   pushNote((o.unpaid ? 'Order placed · ' : 'Payment received · ') + o.no, sched ? `Pre-order for ${dayLabel(o.slot)} ${hm(o.slot)} confirmed` : x.ch === 'line' ? 'We will message you here in LINE when it is ready' : 'Keep this page open, or check Orders for updates', o.id);
   render(true);
+  };
+  if (!REAL || !placed) return fin();
+  C.placing = true;
+  placed.then(() => { C.placing = false; fin(); }, (e) => {
+    C.placing = false; delete S.orders[o.id];
+    let why = String((e && e.message) || '');
+    if (e && e.name === 'AbortError') why = 'The shop did not answer in time. Check Orders before you order again.';
+    if (TABLES && /table was closed/i.test(why)) { C.tableSess = null; tableJoin(); }
+    stop('Order not placed', (why || 'Could not reach the shop. Check the internet and try again.') + (/[.!?]$/.test(why) ? '' : '.') + NO);
+  });
 }
 /* what the customer chose when they tapped Pay */
 function payCtx() {
@@ -2602,12 +2627,12 @@ const CUSTOMER_ACTIONS = {
   tpos: (v) => { ST.posTable = +v; ST.tab = 'pos'; render(true); },
   kitem: (v) => { kitchenItem(v); },
   tablejoin: () => { tableJoin(C.tcode || ''); },
-  closetable: (v) => { closeTable(v); },
+  closetable: (v) => { const [n, how] = String(v).split('|'); closeTable(n, how); },
   joinverify: () => {
     if (mem().joined) { C.sheet = null; C.join = null; pushNote('You are already a member', 'Your points and coupons stay as they are.'); return; }
     const ph = C.join.phone;
-    editMe((m) => { m.joined = true; m.phone = ph; if (REAL) { m.pdpaAt = Date.now(); if (LN.profile) { m.name = LN.profile.name; m.lineId = LN.profile.userId; m.linePic = LN.profile.pictureUrl; } else if (C.join.name && C.join.name.trim()) m.name = C.join.name.trim().slice(0, 40); } if (!REAL) { m.points += 50; m.life += 50; } m.coupons = [...(m.coupons || []), { key: uid(), id: 'welcome', used: false }, { key: uid(), id: 'two15', used: false }, ...(REAL ? [] : [{ key: uid(), id: 'freedel', used: false }])]; m.wallet = m.wallet || 0; m.walletLog = m.walletLog || []; });
-    C.sheet = null; C.join = null; pushNote('Welcome to Member', 'You got 50 points, a ฿20 welcome coupon' + (REAL ? ' and 15% off 2 drinks' : ', 15% off 2 drinks and free delivery'));
+    editMe((m) => { m.joined = true; m.phone = ph; if (REAL) { m.pdpaAt = Date.now(); if (LN.profile) { m.name = LN.profile.name; m.lineId = LN.profile.userId; m.linePic = LN.profile.pictureUrl; } else if (C.join.name && C.join.name.trim()) m.name = C.join.name.trim().slice(0, 40); } if (!REAL) { m.points += 50; m.life += 50; } if (!REAL) m.coupons = [...(m.coupons || []), { key: uid(), id: 'welcome', used: false }, { key: uid(), id: 'two15', used: false }, { key: uid(), id: 'freedel', used: false }]; m.wallet = m.wallet || 0; m.walletLog = m.walletLog || []; });
+    C.sheet = null; C.join = null; pushNote('Welcome to Member', REAL ? (!REWARDS ? 'Your member card is ready. Your orders and receipts are on Me.' : STAMPS ? `Your stamp card is ready: ${STAMPN} drinks give you 1 free drink.` : `Your member card is ready: 1 point for every ${baht(BPP)} you pay.`) : 'You got 50 points, a ฿20 welcome coupon, 15% off 2 drinks and free delivery');
   },
   placepay: () => { startPay(); },
   pin: (v) => {
@@ -2641,7 +2666,7 @@ const CUSTOMER_ACTIONS = {
   rtag: (v) => { const t = C.rate.tags, i = t.indexOf(v); i >= 0 ? t.splice(i, 1) : t.push(v); renderC(true); },
   ratesend: () => { const o = S.orders[C.view]; if (o) { putOrder({ ...o, rating: { ...C.rate, at: Date.now() } }); if (mem().joined && !REAL) editMe((m) => { m.points += 10; m.life += 10; }); } C.sheet = null; pushNote('Thanks for your review', mem().joined && !REAL ? '+10 points' : 'It helps other customers choose'); },
   taxsave: () => { const t = C.tax; editMe((m) => { m.taxProfile = { ...t, taxId: t.taxId.replace(/\D/g, '') }; }); C.sheet = null; if (C.etaxAfter) { C.etax = true; C.etaxAfter = false; } renderC(true); },
-  etaxsend: () => { const t = C.tax, o = S.orders[C.view]; editMe((m) => { m.taxProfile = { ...t, taxId: t.taxId.replace(/\D/g, '') }; }); if (o) putOrder({ ...o, etax: { ...t } }); C.sheet = null; pushNote('e-Tax invoice requested', 'The PDF goes to ' + t.email + ' (demo, nothing is sent)'); },
+  etaxsend: () => { const t = C.tax, o = S.orders[C.view]; editMe((m) => { m.taxProfile = { ...t, taxId: t.taxId.replace(/\D/g, '') }; }); if (o) putOrder({ ...o, etax: { ...t } }); C.sheet = null; pushNote('e-Tax invoice requested', REAL ? 'The shop sends the PDF to ' + t.email + '.' : 'The PDF goes to ' + t.email + ' (demo, nothing is sent)'); },
   checkin: () => {
     const d = new Date().toLocaleDateString('en-CA', TZO), y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', TZO);
     editMe((m) => { const st = m.checkin && m.checkin.day === y ? m.checkin.streak + 1 : 1; const p = st % 7 === 0 ? 30 : 5; m.checkin = { day: d, streak: st }; m.points += p; m.life += p; });
@@ -2722,9 +2747,9 @@ function ocHTML(o) {
   const dis = nx === 'delivering' && !o.rider;
   const lab2 = nx === 'done' && o.unpaid && !o.table ? 'Paid ' + baht(o.total) + ' · picked up' : label;
   return `<div class="oc ${ST.flash.has(o.id) ? 'flash' : ''}"><div class="h"><span class="no">${esc(o.no)}</span><span class="ch ch-${esc(o.channel)}">${esc({ line: 'LINE', web: 'WEB', pos: 'COUNTER' }[o.channel])}</span><span class="when">${when}</span></div>
-  <div class="bdg">${badges(o)}</div>
+  <div class="bdg">${badges(o)}</div>${REAL ? `<div class="smut" style="margin:2px 0 4px"><b>${baht(o.total)}</b>${(o.discount || 0) + (o.ptsVal || 0) ? ` · ${o.couponId === 'stamp' ? 'free drink' : 'points'} −${baht((o.discount || 0) + (o.ptsVal || 0))}` : ''}${o.unpaid ? ' · <b class="due">to pay</b>' : ''}</div>` : ''}
   <ul>${o.items.map((l) => `<li>${l.qty}× ${esc(l.name)}${o.group ? ` <em class="who">${esc(l.who)}</em>` : ''}<small>${esc(optText(l))}</small></li>`).join('')}</ul>${o.note ? `<div class="snote">Note: ${esc(o.note)}</div>` : ''}
-  ${!d && !o.locker && !o.table && o.status === 'ready' && o.pickupCode && o.channel !== 'pos' ? `<div class="snote">Check pickup code ${esc(o.pickupCode)}${REAL ? '' : ' or scan the customer\'s QR'}</div>` : ''}${o.lockerNo && o.status === 'ready' ? `<div class="snote">Locker ${o.lockerNo} · code ${esc(o.lockerCode)}</div>` : ''}${d && o.rider ? `<div class="snote">Rider ${esc(o.rider.name)} · ${esc(o.rider.bike)}</div>` : d && o.status === 'ready' ? '<div class="snote">Finding a rider…</div>' : ''}
+  ${!d && !o.locker && !o.table && o.status === 'ready' && o.pickupCode && o.channel !== 'pos' ? `<div class="snote">Check pickup code ${esc(o.pickupCode)}${REAL ? '' : ' or scan the customer\'s QR'}</div>` : ''}${o.lockerNo && o.status === 'ready' ? `<div class="snote">Locker ${esc(o.lockerNo)} · code ${esc(o.lockerCode)}</div>` : ''}${d && o.rider ? `<div class="snote">Rider ${esc(o.rider.name)} · ${esc(o.rider.bike)}</div>` : d && o.status === 'ready' ? '<div class="snote">Finding a rider…</div>' : ''}
   <div class="acts">${label ? `<button class="sbtn ${nx === 'ready' ? 'gold' : 'go'}" data-a="adv" data-v="${esc(o.id)}" ${dis ? 'disabled' : ''}>${lab2}</button>` : ''}${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : ''}${TABLES ? '' : `<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>`}${REAL ? `<button class="sbtn" data-a="receipt" data-v="${esc(o.id)}">${o.unpaid ? 'Bill' : 'Receipt'}</button>` : ''}${o.status === 'paid' ? `<button class="sbtn red" data-a="cancel" data-v="${esc(o.id)}">Cancel</button>` : ''}</div></div>`;
 }
 const sortT = (o) => (o.slot && o.slot !== 'asap' ? o.slot - 10 * 60000 : o.createdAt);
@@ -2742,7 +2767,7 @@ function kdsHTML() {
   const later = storeOrders().filter((o) => o.status === 'paid' && o.slot && o.slot !== 'asap' && o.slot - now >= 15 * 60000).length;
   if (!os.length) return `${prepLine()}<div class="empty">No drinks to make. New paid orders appear here by themselves.${later ? ` ${later} pre-order(s) will show 15 minutes before pickup.` : ''}</div>`;
   return `${prepLine()}${later ? `<p class="smut">${later} pre-order(s) waiting; they show 15 minutes before their time.</p>` : ''}<div class="kds">${os.map((o) => `<div class="kc ${o.status}"><div class="kh"><b>${esc(o.no)}</b><span>${o.slot && o.slot !== 'asap' ? 'for ' + hm(o.slot) : 'ASAP'} · ${o.table ? '<b style="font-size:1.25em">Table ' + o.table + '</b>' : o.fulfil === 'delivery' ? 'Delivery' : o.locker ? 'Locker' : 'Pickup'}</span></div>
-  ${o.items.flatMap((l) => Array.from({ length: l.qty }, (_, i) => { const m = item(l.itemId); return `<div class="cup"><b>${esc(l.name)}</b>${l.qty > 1 ? ` <span style="color:#888">(${i + 1}/${l.qty})</span>` : ''}${o.group ? ` <em class="who">${esc(l.who)}</em>` : ''}${!isSnack(l) ? `<div class="o">${l.size === 'L' ? '<em>LARGE</em> ' : ''}${l.temp === 'Hot' ? '<em>HOT</em> ' : (l.ice ? esc(l.ice) : 'Cold') + ' · '}<em>${l.sugar}%</em> sugar${l.base && (l.base0 ?? m?.base) && l.base !== (l.base0 ?? m?.base) ? ' · <em>' + esc(BASES[l.base]) + '</em>' : ''}${l.milk === 'oat' && !(l.oat0 ?? m?.oat) ? ' · <em>OAT</em>' : ''}${l.tops.length ? ' · ' + esc(topsTxt(l)) : ''}</div>` : ''}</div>`; })).join('')}
+  ${o.items.flatMap((l) => Array.from({ length: l.qty }, (_, i) => { const m = item(l.itemId); return `<div class="cup"><b>${esc(l.name)}</b>${l.qty > 1 ? ` <span style="color:#888">(${i + 1}/${l.qty})</span>` : ''}${o.group ? ` <em class="who">${esc(l.who)}</em>` : ''}${!isSnack(l) ? `<div class="o">${l.size === 'L' ? '<em>LARGE</em> ' : ''}${l.temp === 'Hot' ? '<em>HOT</em> ' : (l.ice ? esc(l.ice) : 'Cold') + ' · '}<em>${esc(l.sugar)}%</em> sugar${l.base && (l.base0 ?? m?.base) && l.base !== (l.base0 ?? m?.base) ? ' · <em>' + esc(BASES[l.base]) + '</em>' : ''}${l.milk === 'oat' && !(l.oat0 ?? m?.oat) ? ' · <em>OAT</em>' : ''}${l.tops.length ? ' · ' + esc(topsTxt(l)) : ''}</div>` : ''}</div>`; })).join('')}
   ${o.straw === false ? '<div class="o"><em>NO STRAW</em></div>' : ''}<div class="kf"><button class="sbtn ${o.status === 'paid' ? 'go' : 'gold'}" style="width:100%" data-a="adv" data-v="${esc(o.id)}">${o.status === 'paid' ? 'Start' : 'Done'}</button></div></div>`).join('')}</div>`;
 }
 function tvHTML() {
@@ -2773,7 +2798,7 @@ function posHTML() {
 }
 function adminHTML() {
   const os = storeOrders().filter((o) => today(o.createdAt) && active(o));
-  const sales = os.reduce((a, o) => a + o.total, 0);
+  const sales = os.filter((o) => !o.unpaid).reduce((a, o) => a + o.total, 0);
   const by = { line: 0, web: 0, pos: 0 }; os.forEach((o) => { by[o.channel] += o.total; });
   const mx = Math.max(1, ...Object.values(by));
   const sl = slotList(ST.store, 0);
@@ -2784,20 +2809,20 @@ function adminHTML() {
   const members = Object.values(S.members).filter((m) => m.joined);
   const sw = (a, v, on, red, t, s) => `<button class="tg" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span><b>${t}</b>${s ? `<br><span class="smut">${s}</span>` : ''}</span><span class="sw ${red ? 'red' : ''} ${on ? 'on' : ''}"></span></button>`;
   return `<div class="adm">
-  ${prepPanelHTML()}
-  <div class="panel"><h4>Today at ${esc(store(ST.store).name)}</h4><div class="kpi"><div><b>${os.length}</b><span>orders</span></div><div><b>${baht(sales)}</b><span>sales</span></div><div><b>${avg}</b><span>rating (${rated.length})</span></div></div>
+  ${TABLES ? '' : prepPanelHTML()}
+  <div class="panel"><h4>Today at ${esc(store(ST.store).name)}</h4><div class="kpi"><div><b>${os.length}</b><span>orders</span></div><div><b>${baht(sales)}</b><span>${REAL ? 'sales (paid)' : 'sales'}</span></div><div><b>${avg}</b><span>rating (${rated.length})</span></div></div>
   <div class="bars" style="margin-top:12px">${[['line', 'LINE'], ['web', 'Web'], ['pos', 'Counter']].map(([k, n]) => `<div><span>${n}</span><i style="width:${Math.round(by[k] / mx * 100)}%;${k === 'line' ? 'background:#06c755' : k === 'web' ? 'background:#3b82f6' : 'background:#a0a7b4'}"></i><span style="text-align:right">${baht(by[k])}</span></div>`).join('')}</div></div>
   <div class="panel"><h4>Online ordering</h4>
   ${sw('pause', '', paused, true, 'Pause online orders', 'Customers can browse but not pay')}
-  ${sw('busy', '', busy, true, 'Too busy for drinks', 'Drinks off, bakery still on. Customers who tapped “Notify me” get a message when you turn it off')}
+  ${TABLES ? '' : sw('busy', '', busy, true, 'Too busy for drinks', 'Drinks off, bakery still on. Customers who tapped “Notify me” get a message when you turn it off')}
   ${REAL ? '' : sw('auto', '', S.cfg.auto, false, 'Store runs by itself (demo)', 'Moves orders along like busy staff, assigns riders')}
-  <div style="margin-top:12px"><label for="cap"><b>Cups per 10-minute slot: <span id="capv">${S.cfg.cap}</span></b></label><input id="cap" type="range" min="4" max="30" value="${S.cfg.cap}" data-f="cap"></div>
+  <div style="margin-top:12px;${TABLES ? 'display:none' : ''}"><label for="cap"><b>Cups per 10-minute slot: <span id="capv">${S.cfg.cap}</span></b></label><input id="cap" type="range" min="4" max="30" value="${S.cfg.cap}" data-f="cap"></div>
   <div style="margin-top:8px">${sl.slice(0, 6).map((x) => `<div class="slotbar"><span>${hm(x.t)}</span><span class="tr"><i style="width:${Math.min(100, Math.round(x.used / S.cfg.cap * 100))}%"></i></span><span>${x.used}/${S.cfg.cap}</span></div>`).join('') || '<p class="smut">No more slots today.</p>'}</div></div>
-  ${REAL ? payModePanel() : ''}<div class="panel"><h4>Coupon campaigns</h4>${Object.entries(COUPONS).filter(([k]) => !(REAL && k === 'freedel')).map(([k, c]) => sw('coupoff', k, !S.cfg.coupOff[k], false, esc(c.title))).join('')}</div>
+  ${REAL ? payModePanel() : `<div class="panel"><h4>Coupon campaigns</h4>${Object.entries(COUPONS).map(([k, c]) => sw('coupoff', k, !S.cfg.coupOff[k], false, esc(c.title))).join('')}</div>`}
   <div class="panel"><h4>Sold out today</h4>${MENU.map((m) => sw('sold', m.id, S.cfg.soldOut[m.id], true, esc(m.name))).join('')}</div>
   <div class="panel"><h4>Reviews</h4>${rated.slice(-5).reverse().map((o) => `<div class="tg" style="cursor:default"><span><b>${'★'.repeat(o.rating.stars)}</b> <span class="smut">${esc(o.rating.tags.join(', '))}${o.rating.text ? ' · “' + esc(o.rating.text) + '”' : ''}</span></span><span class="smut">${esc(o.no)}</span></div>`).join('') || '<p class="smut">No reviews yet.</p>'}</div>
   <div class="panel"><h4>e-Tax invoice requests</h4>${etax.map((o) => `<div class="tg" style="cursor:default"><span><b>${esc(o.no)}</b> <span class="smut">${esc(o.etax.name)} · ${esc(o.etax.taxId)}</span></span><span class="smut">${o.status === 'done' ? 'Sent' : 'After pickup'}</span></div>`).join('') || '<p class="smut">None yet.</p>'}</div>
-  <div class="panel"><h4>Members (${members.length})</h4>${members.map((m) => `<div class="tg" style="cursor:default"><span><b>${esc(m.name)}</b> <span class="smut">${esc(levelOf(m.life).name)} · ${m.points} pts · ${m.stamps}/10 stamps</span></span><span class="smut">${baht(m.wallet)}</span></div>`).join('') || '<p class="smut">No members yet. Join on the customer side.</p>'}</div>
+  <div class="panel"><h4>Members (${members.length})</h4>${members.map((m) => `<div class="tg" style="cursor:default"><span><b>${esc(m.name)}</b> <span class="smut">${REAL ? (STAMPS ? `${m.stamps}/${STAMPN} stamps` : `${m.points} points`) : `${esc(levelOf(m.life).name)} · ${m.points} pts · ${m.stamps}/10 stamps`}</span></span><span class="smut">${baht(m.wallet)}</span></div>`).join('') || '<p class="smut">No members yet. Join on the customer side.</p>'}</div>
   <div class="panel"><h4>${REAL ? 'Shop data' : 'Demo data'}</h4><p class="smut" style="margin-top:0">${REAL ? 'Owner only: clear every order, member and menu change and start again.' : 'Add sample orders from other customers, or start again.'}</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="sbtn go" data-a="seed">Add 3 sample orders</button><button class="sbtn red" data-a="reset">Clear all data</button></div></div>
   </div>`;
 }
@@ -3198,7 +3223,7 @@ function crmModalHTML() {
   const os = crmOrdersOf(r), free = CRM_TAGS.filter((t) => !r.tags.includes(t));
   return `<div class="modal crm-modal"><div class="crm-back" data-a="crm-close"></div><div class="mbox crm-mbox" role="dialog" aria-label="Member ${esc(r.name)}"><button class="close" data-a="crm-close" aria-label="Close">✕</button>
   <div class="crm-ph"><span class="avatar big">${esc(r.name[0])}</span><div><h3>${esc(r.name)}</h3><div>${crmLvTag(r)} ${r.friend && !r.blocked ? '<span class="crm-ok">Follows the OA</span>' : r.blocked ? '<span class="crm-no">Blocked the OA</span>' : '<span class="crm-no">Not a friend</span>'} ${r.mk ? '<span class="crm-ok">Offers on</span>' : '<span class="crm-mid">Offers off</span>'}</div></div></div>
-  <div class="crm-stats"><div><b>${r.points}</b><span>points</span></div><div><b>${r.life}</b><span>lifetime</span></div><div><b>${r.stamps}/10</b><span>stamps</span></div><div><b>${baht(r.wallet)}</b><span>wallet</span></div><div><b>${r.orders}</b><span>orders</span></div><div><b>${baht(r.spend)}</b><span>spend</span></div></div>
+  <div class="crm-stats"><div><b>${r.points}</b><span>points</span></div><div><b>${r.life}</b><span>lifetime</span></div><div><b>${r.stamps}/${STAMPN}</b><span>stamps</span></div><div><b>${baht(r.wallet)}</b><span>wallet</span></div><div><b>${r.orders}</b><span>orders</span></div><div><b>${baht(r.spend)}</b><span>spend</span></div></div>
   <dl class="crm-dl"><dt>Home branch</dt><dd>${esc(store(r.home).name)}</dd><dt>Last order</dt><dd>${crmDays(r.lastDays)}</dd><dt>Joined</dt><dd>${r.real ? 'in this demo' : crmDays(r.joinedDays)}</dd><dt>Next level</dt><dd>${r.toNext == null ? 'top level' : r.toNext + ' points to go'}</dd><dt>Birthday month</dt><dd>${r.bday ? new Date(2026, r.bday - 1, 1).toLocaleString('en-GB', { month: 'long' }) : 'not given'}</dd><dt>Favourite</dt><dd>${esc((item(r.fav) || {}).name || '—')}</dd><dt>Phone</dt><dd>${esc(r.phone)}</dd><dt>LINE userId</dt><dd><code>${esc(crmMask(r.lineId))}</code> <span class="small">from a verified ID token</span></dd></dl>
   <h4>Tags</h4><div class="crm-chips">${r.tags.map((t) => `<button class="crm-chip on" data-a="crm-untag" data-v="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)} ✕</button>`).join('') || '<span class="small">No tags.</span>'}${free.length ? `<select data-f="crm-tag" aria-label="Add a tag"><option value="">+ Add tag</option>${free.map((t) => `<option>${t}</option>`).join('')}</select>` : ''}</div>
   <h4>Consent</h4><div class="crm-cons"><div><b>Member terms and privacy notice</b><span class="small">v1.2 · agreed when joining</span></div><div><b>Offers on LINE</b><span class="small">${r.mk ? 'Yes' : 'No'} · since ${bkDate(r.mkAt)}</span><button class="crm-lbtn" data-a="crm-mk">${r.mk ? 'Turn offers off (member asked)' : 'Turn offers on (member agreed at counter)'}</button></div></div>
@@ -3320,7 +3345,7 @@ const STORE_ACTIONS = {
     const msg = (t) => { const el = $('#memsg'); if (el) el.textContent = t; };
     const name = String(e.name || '').trim(), p = Math.round(+e.p);
     if (!name) { msg('Add a name first.'); return; }
-    if (!(p >= 1 && p <= 999)) { msg('Price must be between ฿1 and ฿999.'); return; }
+    if (!(p >= 1 && p <= 100000)) { msg('Price must be between ฿1 and ฿100,000.'); return; }
     const snack = TABLES || e.cat === 'snack';
     const m = { ...e, name, th: String(e.th || '').trim() || name, ds: String(e.ds || '').trim(), p, snack, kcal: Math.max(0, Math.round(+e.kcal || 0)), caf: snack ? 0 : Math.max(0, Math.round(+e.caf || 0)), sugar: +e.sugar || 0, tag: String(e.tag || '').trim() };
     if (!m.milk) m.oat = false;

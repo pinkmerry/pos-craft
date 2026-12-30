@@ -47,7 +47,8 @@ export function sqlStore(kind, label, q, setup) {
     },
     async changes(since, limit, colls, guest) {
       const g = guest ? " AND (coll <> 'orders' OR owner = ? OR created_at > ?)" : '';
-      return (await q(`SELECT * FROM pc_docs WHERE rev > ? AND coll IN (${colls.map(() => '?').join(',')})${g} ORDER BY rev LIMIT ?`,
+      /* "+coll" keeps SQLite on the rev index, so a poll reads only what changed, not every order ever kept */
+      return (await q(`SELECT * FROM pc_docs WHERE rev > ? AND +coll IN (${colls.map(() => '?').join(',')})${g} ORDER BY rev LIMIT ?`,
         [since, ...colls, ...(guest ? [guest.owner, guest.after] : []), limit])).map(rowOut);
     },
     async list(coll) { return (await q('SELECT * FROM pc_docs WHERE coll = ? AND deleted = 0', [coll])).map(rowOut); },
@@ -63,7 +64,9 @@ export function sqlStore(kind, label, q, setup) {
     async countRecent(coll, owner, after) { return Number((await q('SELECT COUNT(*) AS n FROM pc_docs WHERE coll = ? AND owner = ? AND created_at > ?', [coll, owner, after]))[0].n); },
     async purge(before) {
       await q(`UPDATE pc_docs SET deleted = 1, data = NULL WHERE coll IN ('_sess', '_pair', '_rl') AND deleted = 0 AND json_extract(data, '$.exp') < ?`, [Date.now()]);
-      await q(`DELETE FROM pc_docs WHERE deleted = 1 AND created_at < ? AND rev < (SELECT MAX(rev) FROM pc_docs)`, [before]);
+      /* only private rows are removed for good: a deleted menu item or order stays as a marker, so a tablet that was off
+         for weeks still hears that it is gone */
+      await q(`DELETE FROM pc_docs WHERE deleted = 1 AND coll IN ('_sess', '_pair', '_rl') AND created_at < ? AND rev < (SELECT MAX(rev) FROM pc_docs)`, [before]);
     },
   };
 }
@@ -90,6 +93,14 @@ export function supabaseStore(baseUrl, key) {
   const eq = (v) => 'eq.' + encodeURIComponent(v);
   const COLS = 'select=path,coll,id,data,owner,deleted,rev';
   const fix = (r) => r && ({ ...r, rev: Number(r.rev), deleted: !!r.deleted });
+  /* Supabase answers at most 1000 rows at a time, so long lists are read page by page */
+  const all = async (qs) => {
+    const out = [];
+    for (let off = 0; ; off += 1000) {
+      const page = await call(`${qs}&order=rev.asc&limit=1000&offset=${off}`);
+      out.push(...page); if (page.length < 1000 || off > 2e6) return out;
+    }
+  };
   let once = null;
   return {
     kind: 'supabase', label: 'Supabase',
@@ -117,7 +128,7 @@ export function supabaseStore(baseUrl, key) {
       const g = guest ? `&or=(coll.neq.orders,owner.eq.${encodeURIComponent(guest.owner)},created_at.gt.${Math.floor(guest.after)})` : '';
       return (await call(`?${COLS}&rev=gt.${since}&coll=in.(${colls.join(',')})${g}&order=rev.asc&limit=${limit}`)).map(fix);
     },
-    async list(coll) { return (await call(`?${COLS}&coll=${eq(coll)}&deleted=is.false`)).map(fix); },
+    async list(coll) { return (await all(`?${COLS}&coll=${eq(coll)}&deleted=is.false`)).map(fix); },
     async findOrders(f) {
       let qs = `?${COLS}&coll=eq.orders&deleted=is.false`;
       if (f.owner) qs += '&owner=' + eq(f.owner);
@@ -126,12 +137,12 @@ export function supabaseStore(baseUrl, key) {
       /* createdAt is a 13-digit time, so comparing it as text is the same as comparing the numbers */
       if (f.from != null) qs += '&data->>createdAt=gte.' + Math.floor(+f.from);
       if (f.to != null) qs += '&data->>createdAt=lt.' + Math.floor(+f.to);
-      return (await call(qs)).map(fix);
+      return (await all(qs)).map(fix);
     },
     async countRecent(coll, owner, after) { return (await call(`?select=path&coll=${eq(coll)}&owner=${eq(owner)}&created_at=gt.${after}&limit=100`)).length; },
     async purge(before) {
       await call(`?coll=in.(_sess,_pair,_rl)&data->>exp=lt.${Date.now()}`, { method: 'DELETE' });
-      await call(`?deleted=is.true&created_at=lt.${before}`, { method: 'DELETE' });
+      await call(`?deleted=is.true&coll=in.(_sess,_pair,_rl)&created_at=lt.${before}`, { method: 'DELETE' });
     },
   };
 }

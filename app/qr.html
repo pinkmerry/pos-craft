@@ -102,7 +102,9 @@ function takePoster(s, url) {
   return `<div class="poster"><h1>${esc(SHOP.name)}</h1><h2>${esc(s.name)}</h2><div class="th">${esc(s.th || '')}</div><div class="pq">${svgOf(url)}</div>
   <div class="cta">Scan to order · สแกนเพื่อสั่ง</div><div class="th">Takeaway: order here, pick up at the counter</div><div class="url">${esc(url)}</div></div>`;
 }
-const cur = () => { const s = stores.find((x) => x.id === $('store').value); return [s, $('base').value.trim() || here]; };
+/* the address in a QR must start with https://, or many phone cameras read it as plain text instead of a link */
+const site = (v) => { v = String(v || '').trim().replace(/\/+$/, ''); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; return v + '/'; };
+const cur = () => { const s = stores.find((x) => x.id === $('store').value); return [s, site($('base').value) || here]; };
 function draw() {
   const [s, base] = cur(); if (!s) return;
   if (SHOP && SHOP.kind === 'restaurant') {

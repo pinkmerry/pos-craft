@@ -7,7 +7,7 @@ let store = null;
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (pathname === '/api' || pathname.startsWith('/api/')) return handle(request, env, (store = store || pickStore(env)));
+    if (pathname === '/api' || pathname.startsWith('/api/')) return handle(request, env, (store = store || pickStore(env)), { ip: request.headers.get('cf-connecting-ip') || '' });
     return env.ASSETS.fetch(request);
   },
 };

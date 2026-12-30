@@ -354,7 +354,7 @@ async function drawTodo() {
   const items = [
     [!!(SHOP && SHOP.name && SHOP.stores && SHOP.stores.length), 'Name your shop and branch', 'Customers see these names. Add opening hours too.', 'shop', 'Edit shop'],
     [!!(SHOP && SHOP.stores && SHOP.stores[0] && SHOP.stores[0].lat), 'Save your branch location', 'Lets customers find the nearest branch. Optional.', 'shop', 'Add location'],
-    R ? [!!(SHOP.tableNames && SHOP.tableNames.some((t) => t && (t.zone || (t.name && t.name !== '')))), 'Name your tables and zones', SHOP.tables + ' tables. Names and zones are optional, like VIP or Garden.', 'shop', 'Set up tables'] : null,
+    R ? [!!(SHOP.tableNames && SHOP.tableNames.some((t, i) => t && (t.zone || (t.name && t.name !== String(i + 1))))), 'Name your tables and zones', SHOP.tables + ' tables. Names and zones are optional, like VIP or Garden.', 'shop', 'Set up tables'] : null,
     [!!W.printed, R ? 'Print a QR poster for each table' : 'Print the QR poster for the counter', 'Customers scan it to order. It never changes.', 'qr', 'Open posters'],
     [SHOP && SHOP.testPay === false, 'Turn on real payments', SHOP && SHOP.promptpay ? 'Turn test mode off when you are ready to take real orders.' : 'Add your PromptPay number, then turn test mode off.', 'shop', 'Payments'],
     [W.staffN > 0, 'Add your staff', 'Each person gets their own join code. No shared password.', 'team', 'Add staff'],
@@ -608,8 +608,10 @@ function drawShopForm() {
 const SLIDE_W = 1200, SLIDE_H = 600;
 async function drawSlides() {
   const host = $('#slideform'); if (!host) return;
-  const r = await call('changes?since=0');
-  const have = {}; ((r.json && r.json.docs) || []).forEach((d) => { const m = /^config\/slide([123])$/.exec(d.p); if (m && d.d) have[m[1]] = d.d; });
+  /* each slide is read on its own, so a shop with years of orders still sees its slides here */
+  const rs = await Promise.all([1, 2, 3].map((n) => call('doc/config/slide' + n).catch(() => null)));
+  if (rs.some((r) => !r || !r.ok)) { host.textContent = 'Could not load the slides. Check the internet and open this page again.'; return; }
+  const have = {}; rs.forEach((r, i) => { if (r.json && r.json.d) have[i + 1] = r.json.d; });
   W.slides = [1, 2, 3].map((n) => ({ on: false, t: '', s: '', img: '', ...(have[n] || {}) }));
   renderSlides();
 }

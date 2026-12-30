@@ -32,7 +32,7 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
   const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true });
   const api = (path, method, body, tok) => fetch(BASE + '/api/' + path, { method: method || 'GET', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
   // 1. a cafe with a 10% service charge and 7% VAT added on top, real payments
-  const set = await api('setup', 'POST', { password: 'tea-shop-2027', device: 'Owner', shop: { name: 'Tea Ari', stores: [{ name: 'Ari' }], testPay: false, promptpay: '0812345678' } });
+  const set = await api('setup', 'POST', { password: 'tea-shop-2027', device: 'Owner', shop: { name: 'Tea Ari', stores: [{ name: 'Ari', h24: true }], testPay: false, promptpay: '0812345678' } });
   const tok = set.json.token, st = set.json.shop.stores[0].id;
   const owner = await device(browser, 'owner', { width: 1280, height: 900 }, tok);
   await owner.goto(BASE + '/setup.html#shop', { waitUntil: 'networkidle0' }); await sleep(800);
@@ -165,7 +165,7 @@ const stab = (p, v) => p.evaluate((v) => document.querySelector('[data-a="stab"]
   ok(/Not paid yet/.test(await frameText(owner)), 'the Tables tab opens table 1\'s bill: not paid yet');
   await owner.evaluate(() => document.querySelector('#modal [data-a="closemodal"]').click());
   await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="1"]').click()); await sleep(300);
-  await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="1"]').click()); await sleep(2000);
+  await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="1|cash"],[data-a="closetable"][data-v="1"]').click()); await sleep(2000);
   const paidBill = await api('receipt?bill=' + st + '.1.' + t1.tableSess);
   ok(paidBill.status === 200 && paidBill.json.orders.length === 2 && paidBill.json.orders.every((o) => !o.unpaid), 'after Close table the table\'s receipt link shows both orders paid');
   await g.goto(BASE + '/receipt.html#bill=' + st + '.1.' + t1.tableSess, { waitUntil: 'networkidle0' }); await sleep(1500);

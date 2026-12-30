@@ -133,8 +133,10 @@ Lost a tablet? Under **Connected devices**, press **Remove**.
 5. In the kitchen, open **Kitchen screen** (top bar) on a tablet or TV. Each order is a ticket with the table name. Tap
    a dish when it is cooked, then **Ready · serve to table**. Staff can also add an order for a table from the counter
    (pick the table at the top of the ticket) or with **Add order** on the Tables tab.
-6. When they have paid, tap **Close table** on the Tables tab, then tap again to confirm. Unpaid orders on the bill
-   are marked paid, the bill ends and the table gets a new code for the next guests. Every guest phone at the table
+6. When they have paid, tap **Close table** on the Tables tab. If the bill is not marked paid yet, tap
+   **Tap again: paid cash** or **Tap again: paid PromptPay**; otherwise tap **Tap again to close**. The bill's orders
+   are marked paid that way, the bill ends and the table gets a new code for the next guests. If a new order came in
+   while you were closing, POS Craft says so and leaves the table open, so you can check the bill first. Every guest phone at the table
    clears straight away and shows a thank-you card with the receipt. Guests find the visit later on their **Me** page.
 
 The restaurant starts with a sample Thai menu. Change dishes and prices in the store's **Menu** tab.
@@ -161,7 +163,8 @@ The restaurant starts with a sample Thai menu. Change dishes and prices in the s
    - **A restaurant** gives points on what the guest pays, after service charge, VAT and discounts. Type **Baht paid for
      1 point** (100 by default) and **Baht off for each point used** (1 by default). The line under them shows an example.
 
-   Press **Save changes**. Points come when the order is done (a restaurant: when staff close the table).
+   Press **Save changes**. Points come when the order is done (a restaurant: when staff close the table). POS Craft
+   gives no other coupons or welcome points on its own; the stamp card's free drink and the points are the rewards.
 2. Further down, under **Home page slides**, turn on a slide and give it a title (up to 40 letters), a line of text (up
    to 80) and a picture. Best picture size: **1200 × 600 px** (JPG, PNG or WebP). A bigger picture is made smaller for
    you. The preview shows how it looks. Press **Save slides**. A slide you leave off keeps the built-in one.

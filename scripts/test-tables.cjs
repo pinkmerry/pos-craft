@@ -35,7 +35,7 @@ async function order(p, item) {
   const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true });
   const api = (path, method, body, tok) => fetch(BASE + '/api/' + path, { method: method || 'GET', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
   // 1. set up a restaurant with 6 tables and table codes, real payments (pay at the counter)
-  const set = await api('setup', 'POST', { password: 'tea-shop-2027', device: 'Owner', shop: { name: 'Baan Noodle', stores: [{ name: 'Ari' }], kind: 'restaurant', tables: 6, tableCode: true, testPay: false } });
+  const set = await api('setup', 'POST', { password: 'tea-shop-2027', device: 'Owner', shop: { name: 'Baan Noodle', stores: [{ name: 'Ari', h24: true }], kind: 'restaurant', tables: 6, tableCode: true, testPay: false } });
   ok(set.status === 200 && set.json.shop.kind === 'restaurant' && set.json.shop.tables === 6 && set.json.shop.tableCode === true, 'setup: a restaurant with 6 tables and table codes');
   const tok = set.json.token, st = set.json.shop.stores[0].id;
   // 2. the owner screen shows the shop type; QR posters: one per table, each opening its table
@@ -117,7 +117,7 @@ async function order(p, item) {
   // 7. Close table: two taps, the bill is marked paid, a new code
   await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="3"]').click()); await sleep(400);
   ok(/Tap again/.test(await text(owner, '#spane')), 'Close table asks for a second tap');
-  await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="3"]').click()); await sleep(2000);
+  await owner.evaluate(() => document.querySelector('[data-a="closetable"][data-v="3|cash"],[data-a="closetable"][data-v="3"]').click()); await sleep(2000);
   const after = (await api('tables?store=' + st, 'GET', null, tok)).json[2];
   ok(after.session !== oA.tableSess && after.code !== code3, 'after Close table, table 3 has a new bill and a new code (' + after.code + ')');
   ok(await until(() => owner.evaluate((id) => __poscraft.S.orders[id] && __poscraft.S.orders[id].unpaid === false, oA.id)), 'closing marked the table\'s orders paid');

@@ -34,9 +34,23 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.6.3';
+export const VERSION = '0.6.4';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
+/* the rich menu picture is the biggest thing a phone sends (about 1 MB as text) */
+const MAX_BODY = 1500 * 1024;
+async function readCapped(req, max) {
+  if (!req.body || !req.body.getReader) { const t = await req.text().catch(() => ''); return t.length > max ? false : t; }
+  const rd = req.body.getReader(), parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read().catch(() => ({ done: true }));
+    if (done) break;
+    n += value.length; if (n > max) { rd.cancel().catch(() => {}); return false; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  return new TextDecoder().decode(all);
+}
 const SESSION_DAYS = 180;
 const PAIR_MIN = 15;
 const enc = new TextEncoder();
@@ -61,7 +75,17 @@ async function hashPw(pw, salt) {
 
 /* what a customer phone may see of someone else's order: enough for the queue and wait time, nothing personal */
 const PRIVATE_ORDER = ['customer', 'memberId', 'note', 'addr', 'addrId', 'etax', 'group', 'pickupCode', 'phone', 'name', 'level',
-  'couponKey', 'couponId', 'ptsEarn', 'ptsUsed', 'ptsVal', 'pay', 'cancelWhy', 'refund', 'tel', 'email', 'lineName', 'rider', 'rk'];
+  'couponKey', 'couponId', 'ptsEarn', 'ptsUsed', 'ptsVal', 'pay', 'cancelWhy', 'refund', 'tel', 'email', 'lineName', 'rider', 'rk',
+  /* the table's session is the key to its bill: other phones get only a tag that matches it (see tableTag) */
+  'tableSess', 'lockerCode', 'doneBy', 'awarded'];
+/* a tag for a table's session: phones at the same table see the same tag, but the tag cannot be used to order or open the bill */
+const tagCache = new Map();
+async function tableTag(sess) {
+  if (!sess) return undefined;
+  let t = tagCache.get(sess);
+  if (!t) { t = (await sha('t:' + sess)).slice(0, 16); if (tagCache.size > 5000) tagCache.clear(); tagCache.set(sess, t); }
+  return t;
+}
 function redactOrder(o) {
   if (!o || typeof o !== 'object') return o;
   const r = { ...o };
@@ -77,6 +101,13 @@ function redactOrder(o) {
 const num = (v) => (Number.isFinite(+v) ? +v : NaN);
 function checkGuestOrder(d, shop) {
   if (!Array.isArray(d.items) || !d.items.length || d.items.length > 60) return 'An order needs 1 to 60 items.';
+  if (!shop.stores.some((x) => x.id === d.store)) return 'That branch is not in this shop. Reload the page.';
+  /* numbers are numbers and the few choices are one of their values, because the shop's screens print them */
+  for (const k of ['total', 'subtotal', 'fee', 'discount', 'ptsVal', 'ptsUsed', 'ptsEarn', 'svc', 'vat', 'svcPct', 'vatPct', 'createdAt', 'slot']) if (d[k] != null && d[k] !== 'asap') d[k] = Number.isFinite(+d[k]) ? +d[k] : 0;
+  if (d.table != null) d.table = Number.isFinite(+d.table) ? +d.table : -1;
+  if (!['line', 'web'].includes(d.channel)) d.channel = 'web';
+  d.fulfil = 'pickup';
+  for (const l of d.items) if (l && typeof l === 'object') { l.qty = num(l.qty); l.unit = num(l.unit); if (l.sugar != null) l.sugar = Number.isFinite(+l.sugar) ? +l.sugar : 100; }
   let sub = 0;
   for (const l of d.items) {
     if (!l || typeof l !== 'object' || typeof l.name !== 'string' || l.name.length > 80) return 'An item has no name.';
@@ -98,32 +129,94 @@ function checkGuestOrder(d, shop) {
   return null;
 }
 /* what a customer phone may change on its own order after placing it */
-const GUEST_ORDER_KEYS = ['rating', 'etax', 'status', 'cancelWhy', 'times', 'doneBy', 'awarded', 'no', 'renumbered'];
+const GUEST_ORDER_KEYS = ['rating', 'etax', 'status', 'cancelWhy', 'no', 'renumbered'];
+/* what the shop's own screens set on an order: a customer phone cannot send these on a new order */
+const SHOP_ORDER_KEYS = ['lockerNo', 'lockerCode', 'lockerFull', 'rider', 'doneBy', 'awarded', 'tableClosed', 'paidAt', 'renumbered', 'tableTag', 'refund'];
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+/* the order statuses in the order they happen; a stale copy on a slow tablet must not move an order back */
+const STEP = { paid: 1, making: 2, ready: 3, delivering: 4, done: 5, cancelled: 6 };
+/* a shop screen writes the whole order. Keep what another screen already settled, so a kitchen tick sent from an older
+   copy does not undo Mark paid, Close table or a later status. */
+function mergeStaffOrder(cur, d) {
+  if (!cur) return d;
+  if (!cur.unpaid) { d.unpaid = false; if (cur.paidAt) d.paidAt = cur.paidAt; if (cur.pay && cur.pay !== 'counter') d.pay = cur.pay; }
+  if (cur.tableClosed) d.tableClosed = cur.tableClosed;
+  if ((STEP[cur.status] || 0) > (STEP[d.status] || 0) && d.status !== 'cancelled') d.status = cur.status;
+  if (cur.status === 'cancelled') d.status = 'cancelled';
+  d.times = { ...(cur.times || {}), ...(d.times || {}) };
+  if (Array.isArray(cur.items) && Array.isArray(d.items) && cur.items.length === d.items.length)
+    d.items = d.items.map((l, i) => (l && cur.items[i] && cur.items[i].done && l.name === cur.items[i].name ? { ...l, done: true } : l));
+  if (cur.awarded) d.awarded = true;
+  return d;
+}
 /* points, stamps, coupons and the wallet on a member card: a phone may spend them, and add only what its own finished
-   orders earned, plus a little each day for check-ins, ratings and the join bonus. The shop's screens can set anything. */
+   orders earned (and points its cancelled orders gave back). The shop's screens can set anything. */
 async function guardMember(store, id, data, cur, devOwner, shop) {
   const c = (cur && !cur.deleted && cur.data) || {};
   const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-  const gotNew = Object.keys(data.got || {}).filter((k) => !(c.got || {})[k]).slice(0, 30);
+  /* _got is the server's own list of orders this card already earned from; the phone cannot clear it to earn twice */
+  const claimed = { ...(c.got || {}), ...(c._got || {}) };
+  data.got = data.got && typeof data.got === 'object' ? data.got : {};
+  const gotNew = Object.keys(data.got).filter((k) => !claimed[k]).slice(0, 30);
   let earn = 0, cupsNew = 0;
   for (const oid of gotNew) {
     const r = await store.get('orders/' + oid.replace(/[^A-Za-z0-9_.:-]/g, ''));
     const o = r && !r.deleted && r.data;
-    if (o && r.owner === devOwner && o.status === 'done' && o.memberId === id) { earn += Math.max(0, +o.ptsEarn || 0) + (o.straw === false ? 5 : 0); cupsNew += (o.items || []).reduce((a, l) => a + (+l.qty || 0), 0); }
+    if (o && r.owner === devOwner && o.status === 'done' && o.memberId === id) { claimed[oid] = 1; earn += Math.max(0, +o.ptsEarn || 0); cupsNew += (o.items || []).reduce((a, l) => a + (+l.qty || 0), 0); }
     else delete data.got[oid];
   }
-  const used = c._bonus && c._bonus.day === day ? +c._bonus.used || 0 : 0, slack = Math.max(0, 20 - used);
+  const ids = Object.keys(claimed); data._got = Object.fromEntries(ids.slice(-3000).map((k) => [k, 1]));
+  /* points that came back from the card's own cancelled orders (refund), once each */
+  const refd = { ...(c._ref || {}) }; let back = 0;
+  if ((+data.points || 0) > (+c.points || 0) + earn) {
+    for (const r of await store.findOrders({ owner: devOwner })) {
+      const o = r.data;
+      if (o && o.status === 'cancelled' && o.memberId === id && +o.ptsUsed > 0 && !refd[r.id]) { refd[r.id] = 1; back += +o.ptsUsed; }
+    }
+  }
+  data._ref = refd; earn += back;
+  /* a real shop gives points and stamps only for finished orders (no check-in or rating points), so there is no daily extra */
+  const used = c._bonus && c._bonus.day === day ? +c._bonus.used || 0 : 0, slack = 0;
   const p0 = +c.points || 0, l0 = +c.life || 0, p1 = Math.max(0, +data.points || 0);
   const extra = Math.max(0, p1 - p0 - earn);
   data.points = Math.min(p1, p0 + earn + slack);
   data.life = Math.min(Math.max(0, +data.life || 0), l0 + earn + slack);
   data._bonus = { day, used: used + Math.min(extra, slack) };
   data.stamps = Math.min(Math.max(0, +data.stamps || 0), (+c.stamps || 0) + cupsNew);
-  const nc = Array.isArray(data.coupons) ? data.coupons : [], cc = Array.isArray(c.coupons) ? c.coupons : [];
-  const more = (data.joined && !c.joined ? 3 : 0) + (data.points < p0 ? 2 : 0) + Math.floor(((+c.stamps || 0) + cupsNew) / Math.max(2, (shop && +shop.stampGoal) || 10));
-  if (nc.length > cc.length + more) data.coupons = nc.slice(0, cc.length + more);
+  /* coupons: a phone keeps the ones it had (it may mark them used) and adds only stamp-card free drinks it earned */
+  const cc = Array.isArray(c.coupons) ? c.coupons.filter((x) => x && typeof x === 'object') : [], had = new Map(cc.map((x) => [x.key, x]));
+  const nc = (Array.isArray(data.coupons) ? data.coupons : []).filter((x) => x && typeof x === 'object' && typeof x.key === 'string');
+  let more = Math.floor(((+c.stamps || 0) + cupsNew) / Math.max(2, (shop && +shop.stampGoal) || 10));
+  data.coupons = nc.filter((x) => { const o = had.get(x.key); if (o) { if (o.used) x.used = true; x.id = o.id; return true; } if (x.id === 'stamp' && more > 0) { more--; x.used = false; return true; } return false; }).slice(0, 200);
   if (shop && shop.testPay === false) data.wallet = Math.min(Math.max(0, +data.wallet || 0), +c.wallet || 0);
   return data;
+}
+
+/* A new order that uses a coupon or points: the coupon must be an unused one on the member card of the phone that
+   orders (in a real shop that is the stamp card's free drink, worth at most one item), and the points must be there.
+   Both are used up on the card at once, so the same coupon or points cannot pay for two orders. */
+async function useRewards(store, d, devOwner, shop) {
+  const disc = +d.discount || 0, pv = +d.ptsVal || 0, used = Math.floor(+d.ptsUsed || 0);
+  if (!(disc > 0 || pv > 0 || used > 0 || d.couponKey)) { d.discount = 0; d.ptsVal = 0; d.ptsUsed = 0; d.couponKey = null; d.couponId = null; return null; }
+  if (shop.rewards === false) return 'Rewards are off in this shop. Reload the page and try again.';
+  const mid = String(d.memberId || ''), row = /^m-[A-Za-z0-9]{6,20}$/.test(mid) ? await store.get('members/' + mid) : null;
+  const mem = row && !row.deleted && row.owner === devOwner && row.data;
+  if (!mem) return 'Join as a member to use coupons and points.';
+  const card = { ...mem, coupons: Array.isArray(mem.coupons) ? mem.coupons.map((c) => ({ ...c })) : [] };
+  if (disc > 0 || d.couponKey) {
+    const c = card.coupons.find((x) => x && x.key === d.couponKey && !x.used);
+    if (!c || c.id !== 'stamp' || d.couponId !== 'stamp') return 'That coupon is not on your member card. Reload the page and try again.';
+    if (disc > Math.max(0, ...d.items.map((l) => +l.unit || 0)) + 0.01) return 'The coupon is worth one free item.';
+    c.used = true;
+  }
+  if (pv > 0 || used > 0) {
+    if (shop.kind !== 'restaurant') return 'Points are not used for money off in this shop.';
+    if (used > (+card.points || 0)) return 'You no longer have enough points. Reload the page and try again.';
+    if (Math.abs(used * (+shop.pointValue || 1) - pv) > 0.01) return 'The points discount does not add up. Reload the page and try again.';
+    card.points = (+card.points || 0) - used;
+  }
+  await store.put({ path: 'members/' + mid, coll: 'members', id: mid, data: card, owner: row.owner });
+  return null;
 }
 
 /* The free version runs one shop with one branch. Many branches are part of POS Craft Pro. */
@@ -219,8 +312,13 @@ export async function handle(req, env, store, opts = {}) {
   }
   if (!ready.ok) return fail(503, ready.needSql ? 'The database has no POS Craft table yet. Open setup.html to finish.' : 'Database not reachable', { needSql: !!ready.needSql });
 
-  const body = method === 'POST' || method === 'PUT' ? await req.json().catch(() => null) : null;
-  if ((method === 'POST' || method === 'PUT') && (req.headers.get('content-length') | 0) > MAX_DOC + 4096) return fail(413, 'Too big');
+  if ((method === 'POST' || method === 'PUT') && (req.headers.get('content-length') | 0) > MAX_BODY) return fail(413, 'Too big');
+  let body = null;
+  if (method === 'POST' || method === 'PUT') {
+    const text = await readCapped(req, MAX_BODY);
+    if (text === false) return fail(413, 'Too big');
+    try { body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
+  }
 
   /* who is asking */
   const auth = req.headers.get('authorization') || '';
@@ -237,7 +335,9 @@ export async function handle(req, env, store, opts = {}) {
   const dev = String(req.headers.get('x-poscraft-device') || '').slice(0, 80);
   const devOwner = dev.length >= 16 ? (await sha('d:' + dev)).slice(0, 32) : null;
   /* tries per network address, for password, table code, pairing and LINE sign-in (the device id is the phone's own say) */
-  const ip = String(opts.ip || req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || String(req.headers.get('x-forwarded-for') || '').split(',')[0] || opts.ip || '').trim().slice(0, 64);
+  /* each cloud's entry file passes the address it trusts (Cloudflare's cf-connecting-ip, Netlify's context.ip, Vercel's
+     x-real-ip, the socket on Node); a header a phone can make up is never used */
+  const ip = String(opts.ip != null ? opts.ip : req.headers.get('cf-connecting-ip') || '').trim().slice(0, 64);
   const ipKey = (await sha('ip:' + (ip || 'none'))).slice(0, 24);
   const tries = async (kind, max, mins) => {
     const k = '_rl/' + kind + '-' + ipKey, r = (await store.get(k))?.data, now = Date.now();
@@ -277,16 +377,11 @@ export async function handle(req, env, store, opts = {}) {
   if (path === 'login' && method === 'POST') {
     const owner = await store.get('_auth/owner');
     if (!owner) return fail(409, 'This shop is not set up yet.');
-    const lock = (await store.get('_auth/fail'))?.data || { n: 0, until: 0 }, mine = await tries('login', 8, 10);
-    if (lock.until > Date.now() || mine.over) return fail(429, 'Too many wrong passwords. Try again in a few minutes.');
+    const mine = await tries('login', 8, 10);
+    if (mine.over) return fail(429, 'Too many wrong passwords. Try again in a few minutes.');
     const ok = sameText(await hashPw(String(body && body.password || ''), owner.data.salt), owner.data.hash);
-    if (!ok) {
-      /* 8 wrong tries from one address wait 10 minutes; 60 from anywhere lock sign-in for everyone for 10 minutes */
-      const n = (lock.until && lock.until < Date.now() ? 0 : lock.n) + 1;
-      await Promise.all([mine.add(), store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: n >= 60 ? 0 : n, until: n >= 60 ? Date.now() + 10 * 60000 : 0 } })]);
-      return fail(401, 'That password is not right.');
-    }
-    if (lock.n) await store.put({ path: '_auth/fail', coll: '_auth', id: 'fail', data: { n: 0, until: 0 } });
+    /* 8 wrong tries from one network address wait 10 minutes (only that address, so nobody can lock the owner out) */
+    if (!ok) { await mine.add(); return fail(401, 'That password is not right.'); }
     await mine.clear();
     return json({ ok: true, token: await newSession('owner', body && body.device), role: 'owner' });
   }
@@ -304,6 +399,15 @@ export async function handle(req, env, store, opts = {}) {
       if (!isOwner) return fail(403, 'Only the owner can change shop settings.');
       if (body && Array.isArray(body.stores) && body.stores.length > MAX_BRANCHES) return fail(400, ONE_BRANCH);
       const shop = cleanShop(body); if (!shop) return fail(400, 'Add the shop name and at least one branch.');
+      const was = (await store.get('shop/info'))?.data;
+      if (was && was.kind === 'restaurant') {
+        const keep = shop.kind === 'restaurant' ? shop.tables : 0;
+        for (const st of was.stores) for (let n = keep + 1; n <= was.tables; n++) {
+          const t = (await store.get(tableKey(st.id, n)))?.data; if (!t) continue;
+          const open = (await findOrders({ sess: t.session, store: st.id })).filter((r) => +r.data.table === n && !r.data.tableClosed && r.data.status !== 'cancelled');
+          if (open.length) return fail(409, 'Table ' + ((was.tableNames && was.tableNames[n - 1] && was.tableNames[n - 1].name) || n) + ' still has an open bill. Close that table first, then change the tables.');
+        }
+      }
       const rev = await store.put({ path: 'shop/info', coll: 'shop', id: 'info', data: shop });
       return json({ ok: true, rev, shop });
     }
@@ -339,11 +443,12 @@ export async function handle(req, env, store, opts = {}) {
        LINE account keeps that account's orders apart. */
     const lineOwner = (await sha('d:' + device)).slice(0, 32);
     let moved = 0;
+    const anonMe = String(body && body.me || '').slice(0, 40);
     if (devOwner && !dev.startsWith('L') && devOwner !== lineOwner) {
       for (const r of await findOrders({ owner: devOwner })) {
-        await store.put({ path: r.path, coll: 'orders', id: r.id, owner: lineOwner, data: { ...r.data, customer: r.data.customer ? me : r.data.customer } }); moved++;
+        await store.put({ path: r.path, coll: 'orders', id: r.id, owner: lineOwner, data: { ...r.data, customer: r.data.customer ? me : r.data.customer, memberId: r.data.memberId && r.data.memberId === anonMe ? me : r.data.memberId } }); moved++;
       }
-      const anonMe = String(body && body.me || '').slice(0, 40), am = /^m-[A-Za-z0-9]{6,20}$/.test(anonMe) ? await store.get('members/' + anonMe) : null;
+      const am = /^m-[A-Za-z0-9]{6,20}$/.test(anonMe) ? await store.get('members/' + anonMe) : null;
       if (am && !am.deleted && am.data && am.owner === devOwner && !(await store.get('members/' + me))?.data) await store.put({ path: 'members/' + me, coll: 'members', id: me, owner: lineOwner, data: { ...am.data, id: me } });
     }
     return json({ ok: true, device, me, name, picture, moved });
@@ -402,7 +507,7 @@ export async function handle(req, env, store, opts = {}) {
     if (!shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
     const t = await tableDoc(store, st, n);
     if (shop.tableCode) {
-      const lock = (await store.get('_auth/tfail-' + (devOwner || 'x')))?.data || { n: 0, at: 0 }, mine = await tries('tcode', 20, 10);
+      const lock = (await store.get('_auth/tfail-' + (devOwner || 'x')))?.data || { n: 0, at: 0 }, mine = await tries('tcode', 120, 10);
       if ((lock.n >= 10 && Date.now() - lock.at < 10 * 60000) || mine.over) return fail(429, 'Too many wrong codes. Ask your server.');
       if (!sameText(String(body && body.code || ''), t.code)) {
         await mine.add();
@@ -410,7 +515,7 @@ export async function handle(req, env, store, opts = {}) {
         return fail(403, body && body.code ? 'That table code is not right. Ask your server for the 4-digit code.' : 'Type the 4-digit table code your server gave you.', { needCode: true });
       }
     }
-    return json({ ok: true, table: n, session: t.session });
+    return json({ ok: true, table: n, session: t.session, tag: await tableTag(t.session) });
   }
   /* a guest at a table calls a server or asks for the bill; staff see it on the floor view and tap Done */
   if (path === 'table/call' && method === 'POST') {
@@ -474,10 +579,17 @@ export async function handle(req, env, store, opts = {}) {
     const st = String(body && body.store || ''), n = Math.floor(+(body && body.table));
     if (!shop || shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
     const t = newTable(n), k = tableKey(st, n), was = await tableDoc(store, st, n);
+    const bill = (await findOrders({ sess: was.session, store: st })).filter((r) => +r.data.table === n && !r.data.tableClosed);
+    /* the screen says which orders it billed; an order that came in after that is not closed unseen */
+    if (Array.isArray(body && body.ids)) {
+      const seen = new Set(body.ids.map(String)), extra = bill.filter((r) => !seen.has(r.id) && r.data.status !== 'cancelled');
+      if (extra.length) return fail(409, 'A new order just came for this table (' + extra.map((r) => r.data.no).join(', ') + '). Check the bill, then close the table again.', { newOrders: extra.length });
+    }
+    const how = ['cash', 'promptpay', 'card', 'counter'].includes(body && body.pay) ? body.pay : null;
     /* closing means paid: the bill's orders are marked done, paid and closed (the same as the staff screen writes), so the guests' phones clear the table and keep them only as history */
-    for (const r of await findOrders({ sess: was.session, store: st })) {
-      const o = r.data;
-      if (+o.table === n && !o.tableClosed) { const now = Date.now(); await store.put({ path: r.path, coll: 'orders', id: r.id, owner: r.owner, data: { ...o, tableClosed: now, unpaid: false, paidAt: o.unpaid ? now : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || now } } }); }
+    for (const r of bill) {
+      const o = r.data, now = Date.now();
+      await store.put({ path: r.path, coll: 'orders', id: r.id, owner: r.owner, data: { ...o, tableClosed: now, unpaid: false, paidAt: o.unpaid ? now : o.paidAt, pay: o.unpaid && how ? how : o.pay, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || now } } });
     }
     await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
     return json({ ok: true, ...t });
@@ -554,6 +666,7 @@ export async function handle(req, env, store, opts = {}) {
     const out = [];
     for (const r of rows) {
       if (since === 0 && r.deleted) continue;
+      if (r.coll === 'orders' && r.data && r.data.tableSess) r.data.tableTag = await tableTag(r.data.tableSess);
       if (isStaff) { out.push({ p: r.path, d: r.deleted ? null : r.data, r: r.rev }); continue; }
       if (r.coll === 'members') { if (devOwner && r.owner === devOwner) out.push({ p: r.path, d: r.deleted ? null : r.data, r: r.rev }); else if (r.deleted) out.push({ p: r.path, d: null, r: r.rev }); continue; }
       if (r.coll === 'orders') { out.push({ p: r.path, d: r.deleted ? null : (devOwner && r.owner === devOwner ? r.data : redactOrder(r.data)), r: r.rev }); continue; }
@@ -568,6 +681,8 @@ export async function handle(req, env, store, opts = {}) {
     const [, coll, id] = m; const p = coll + '/' + id;
     if (!PUBLIC.includes(coll) || coll === 'shop') return fail(400, 'Unknown collection');
     const cur = await store.get(p);
+    /* the shop's settings and menu items can be read one at a time (Shop setup reads the home page slides this way) */
+    if (method === 'GET') { if (coll !== 'config' && coll !== 'menu') return fail(403, 'Read these through changes.'); return json({ d: cur && !cur.deleted ? cur.data : null, r: cur ? cur.rev : 0 }); }
     if (method === 'DELETE') {
       if (!isOwner && !(isStaff && coll === 'menu')) return fail(403, 'Only the owner can delete this.');
       const rev = await store.del(p); return json({ ok: true, rev });
@@ -580,11 +695,24 @@ export async function handle(req, env, store, opts = {}) {
     /* the home page slides: a title, a line of text and a picture (a JPG, PNG or WebP made smaller in Shop setup) */
     if (coll === 'orders' && Array.isArray(data.items)) data.items = data.items.map((l) => (l && typeof l === 'object' ? { ...l, tops: Array.isArray(l.tops) ? l.tops.filter((t) => typeof t === 'string').slice(0, 12) : [] } : l));
     if (coll === 'config' && /^slide[123]$/.test(id)) {
+      if (!isOwner) return fail(403, 'Only the owner can change the home page slides.');
       const img = String(data.img || '');
       if (img && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) return fail(400, 'The slide picture must be a JPG, PNG or WebP.');
       for (const k of Object.keys(data)) if (!['id', 'on', 't', 's', 'img'].includes(k)) delete data[k];
       Object.assign(data, { id, on: !!data.on, t: String(data.t || '').slice(0, 40), s: String(data.s || '').slice(0, 80), img });
     }
+    /* menu items: colours are colours and a picture is a picture, because they are drawn on every screen */
+    if (coll === 'menu') {
+      for (const k of ['c', 't']) if (data[k] != null && !HEX.test(String(data[k]))) delete data[k];
+      if (data.img && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(data.img))) delete data.img;
+    }
+    if (coll === 'orders') {
+      for (const k of ['lockerNo']) if (data[k] != null && !Number.isInteger(+data[k])) delete data[k];
+      if (data.lockerCode != null && !/^\d{4}$/.test(String(data.lockerCode))) delete data.lockerCode;
+      delete data.tableTag;
+    }
+    if (coll === 'orders' && isStaff && cur && !cur.deleted && cur.data) mergeStaffOrder(cur.data, data);
+    if (coll === 'members' && isStaff && cur && !cur.deleted && cur.data) { data._got = { ...(cur.data._got || {}), ...(data._got || {}) }; data._ref = { ...(cur.data._ref || {}), ...(data._ref || {}) }; }
     /* a new order belongs to the phone that placed it, also when that phone is signed in as staff (an owner ordering from
        their own phone, or a shop phone signed in with LINE), so it shows in that customer's orders on their other devices */
     let owner = cur ? cur.owner : (coll === 'orders' && devOwner) || null;
@@ -599,14 +727,22 @@ export async function handle(req, env, store, opts = {}) {
           if (data.status !== was && data.status !== 'cancelled' && !selfPick) return fail(403, 'Only the shop can move an order on.');
           if (data.status === 'cancelled' && was !== 'paid') return fail(403, 'The shop has started this order. Ask at the counter.');
           const keep = { ...cur.data }; for (const k of GUEST_ORDER_KEYS) if (k in data) keep[k] = data[k];
+          if (keep.no !== cur.data.no && !(typeof keep.no === 'string' && /^[A-Z]\d{3,5}$/.test(keep.no))) keep.no = cur.data.no;
+          if (keep.status !== was) { keep.times = { ...(cur.data.times || {}), [keep.status]: Date.now() }; if (keep.status === 'done') keep.doneBy = 'customer'; }
           for (const k of Object.keys(data)) delete data[k]; Object.assign(data, keep);
         } else {
           if (data.status !== 'paid') return fail(403, 'New orders start as paid');
           /* with test mode off, only the shop can say an order is paid */
           const shopInfo = (await store.get('shop/info'))?.data;
           if (shopInfo) { const bad = checkGuestOrder(data, shopInfo); if (bad) return fail(400, bad); }
-          delete data.tableClosed; delete data.paidAt;
-          if (shopInfo && shopInfo.testPay === false && +data.total > 0) data.unpaid = true;
+          for (const k of SHOP_ORDER_KEYS) delete data[k];
+          const now = Date.now();
+          data.times = { paid: now };
+          if (!(Math.abs((+data.createdAt || 0) - now) < 10 * 60000)) data.createdAt = now;
+          /* with test mode off, only the shop can say an order is paid: every new order waits for staff to tap Mark paid */
+          if (shopInfo && shopInfo.testPay === false) { data.unpaid = true; if (data.pay === 'wallet') data.pay = 'counter'; }
+          /* a coupon or points must be on this phone's own member card, and are used up on it now */
+          if (shopInfo) { const bad = await useRewards(store, data, devOwner, shopInfo); if (bad) return fail(400, bad); }
           /* a table order must belong to the table's open session: after Close table, an old phone has to scan again */
           if (data.table != null) {
             const n = Math.floor(+data.table);
@@ -616,6 +752,9 @@ export async function handle(req, env, store, opts = {}) {
           }
           const recent = await store.countRecent('orders', devOwner, Date.now() - 10 * 60000);
           if (recent >= 20) return fail(429, 'Too many orders from this phone. Wait a few minutes.');
+          const net = await tries('order', 150, 10);
+          if (net.over) return fail(429, 'Too many orders from this network. Wait a few minutes.');
+          await net.add();
           owner = devOwner;
         }
       } else if (coll === 'members') {

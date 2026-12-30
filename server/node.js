@@ -50,7 +50,7 @@ http.createServer(async (req, res) => {
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
     const request = new Request(url, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks) });
-    const out = await handle(request, process.env, db, { ip: process.env.TRUST_PROXY ? '' : req.socket.remoteAddress });   // TRUST_PROXY=1 behind a proxy that sets X-Forwarded-For
+    const out = await handle(request, process.env, db, { ip: process.env.TRUST_PROXY ? String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean).pop() || req.socket.remoteAddress : req.socket.remoteAddress });   // TRUST_PROXY=1 behind a proxy that sets X-Forwarded-For
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(Buffer.from(await out.arrayBuffer()));
   } catch (e) {

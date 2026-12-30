@@ -7,6 +7,6 @@ let store = null;
 export default {
   fetch(request) {
     const p = new URL(request.url).searchParams.get('__p');
-    return handle(request, process.env, (store = store || pickStore(process.env)), { path: p == null ? undefined : p });
+    return handle(request, process.env, (store = store || pickStore(process.env)), { path: p == null ? undefined : p, ip: request.headers.get('x-real-ip') || '' });
   },
 };

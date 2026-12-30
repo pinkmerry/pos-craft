@@ -4,5 +4,5 @@ import { handle } from '../../server/core.js';
 import { pickStore } from '../../server/stores.js';
 
 let store = null;
-export default async (request) => handle(request, process.env, (store = store || pickStore(process.env)));
+export default async (request, context) => handle(request, process.env, (store = store || pickStore(process.env)), { ip: (context && context.ip) || '' });
 export const config = { path: ['/api', '/api/*'] };

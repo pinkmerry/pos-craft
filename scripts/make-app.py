@@ -867,6 +867,119 @@ rep2("<div class=\"card\"><b>Privacy (PDPA)</b><div class=\"small\">You allowed 
      "<div class=\"card\"><b>Privacy (PDPA)</b><div class=\"small\">${REAL ? (m.joined ? 'You agreed that ' + esc(SHOPNAME()) + ' keeps your member details' + (m.pdpaAt ? ' on ' + new Date(m.pdpaAt).toLocaleDateString('en-GB') : '') + '. You can ask the shop to delete them any time.' : esc(SHOPNAME()) + ' keeps only your name and your orders, so you can see them here. Join Member to collect points. You can ask the shop to delete your data any time.') : 'You allowed order notices and member offers on ' + bkDate() + '. You can withdraw any time, and ask us to delete your data.'}</div></div>")
 rep2("${C.ch === 'web' ? '<button class=\"btn ghost block\" data-a=\"logout\">Log out</button>' : ''}",
      "${(REAL ? LINEON && LN.loggedIn && !LN.inClient : C.ch === 'web') ? '<button class=\"btn ghost block\" data-a=\"logout\">Log out</button>' : ''}")
+# ---------- 0.6.4: second full review before the free release ----------
+# security: what a customer phone sends is printed safely on the store screens
+rep2("${o.lockerNo && o.status === 'ready' ? `<div class=\"snote\">Locker ${o.lockerNo} · code ${esc(o.lockerCode)}</div>` : ''}",
+     "${o.lockerNo && o.status === 'ready' ? `<div class=\"snote\">Locker ${esc(o.lockerNo)} · code ${esc(o.lockerCode)}</div>` : ''}")
+rep2("fill=\"${m.c}\"", "fill=\"${esc(m.c)}\"", 4)
+rep2("fill=\"${m.t || '#f3efe6'}\"", "fill=\"${esc(m.t || '#f3efe6')}\"")
+rep2("fill=\"${m.t || '#fff'}\"", "fill=\"${esc(m.t || '#fff')}\"")
+rep2("<em>${l.sugar}%</em> sugar", "<em>${esc(l.sugar)}%</em> sugar")
+# a table's bill: other guests' orders carry a tag of the table session, never the session itself
+rep2("const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && o.tableSess === sess && o.status !== 'cancelled');",
+     """const TAGS = {};
+const tagOf = (sess) => TAGS[sess] || (TAGS[sess] = (Object.values(S.orders).find((x) => x.tableSess === sess && x.tableTag) || {}).tableTag);
+const sameBill = (o, sess) => !!sess && (o.tableSess === sess || (!!o.tableTag && o.tableTag === tagOf(sess)));
+const tableBill = (st, n, sess) => Object.values(S.orders).filter((o) => o.store === st && o.table === n && sameBill(o, sess) && o.status !== 'cancelled');""")
+rep2("    C.tableSess = r.json.session; C.tableSaved =", "    C.tableSess = r.json.session; if (r.json.tag) TAGS[r.json.session] = r.json.tag; C.tableSaved =")
+rep2("o.table === C.table && o.store === C.store && o.tableSess === C.tableSess && !o.tableClosed;", "o.table === C.table && o.store === C.store && sameBill(o, C.tableSess) && !o.tableClosed;")
+rep2("x.store === o.store && x.table === o.table && x.tableSess === o.tableSess && x.status !== 'cancelled');", "x.store === o.store && x.table === o.table && sameBill(x, o.tableSess) && x.status !== 'cancelled');")
+# only staff devices ask for the tables
+rep2("  if (!TABLES || ST.tablesBusy ||", "  if (!TABLES || !PosCraftDB.isStaff() || ST.tablesBusy ||")
+# Close table: the server closes exactly the bill the screen shows, with how it was paid; points go to members
+rep2("""  ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
+  for (const o of tableBill(ST.store, n, t.session)) if (o.unpaid || o.status !== 'done' || !o.tableClosed) { const n = { ...o, tableClosed: o.tableClosed || Date.now(), unpaid: false, paidAt: o.unpaid ? Date.now() : o.paidAt, status: o.status === 'cancelled' ? o.status : 'done', times: { ...(o.times || {}), done: (o.times && o.times.done) || Date.now() } }; if (awardIfDone(n) === n) putOrder(n); }
+  const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n } }).catch(() => null);
+  ST.lastClosed = { table: n, session: t.session };
+  if (r && r.ok) {""", """  ST.closeArm = null; const t = (ST.tables || []).find((x) => x.table === n); if (!t) return;
+  const bill = tableBill(ST.store, n, t.session);
+  const r = await PosCraftDB.call('table/close', { method: 'POST', body: { store: ST.store, table: n, ids: bill.map((o) => o.id), pay: how || null } }).catch(() => null);
+  if (!r || !r.ok) { pushNote(TL(n) + ' is still open', (r && r.json && r.json.error) || 'Could not reach the shop. Check the internet and try again.'); ST.tablesAt = 0; loadTables(true); render(true); return; }
+  const now = Date.now();
+  for (const o of bill) if (o.status !== 'cancelled' && o.memberId && !o.awarded) awardIfDone({ ...o, status: 'done', unpaid: false, tableClosed: now, pay: o.unpaid && how ? how : o.pay });
+  ST.lastClosed = { table: n, session: t.session };
+  if (r && r.ok) {""")
+rep2("async function closeTable(n) {", "async function closeTable(n, how) {")
+rep2("closetable: (v) => { closeTable(v); },", "closetable: (v) => { const [n, how] = String(v).split('|'); closeTable(n, how); },")
+rep2("""<button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? (due ? 'Tap again: paid, close' : 'Tap again to close') : 'Close table'}</button>""",
+     """${ST.closeArm === t.table && due ? `<button class="sbtn warnb" data-a="closetable" data-v="${t.table}|cash">Tap again: paid cash</button><button class="sbtn warnb" data-a="closetable" data-v="${t.table}|promptpay">Tap again: paid PromptPay</button>` : `<button class="sbtn ${ST.closeArm === t.table ? 'warnb' : ''}" data-a="closetable" data-v="${t.table}">${ST.closeArm === t.table ? 'Tap again to close' : 'Close table'}</button>`}""")
+# placing an order: wait for the shop to accept it, and say so when it does not
+rep2("function write(path, doc, quiet) { crmMemo = null; if (live && db) db.doc(path).set(doc).then(syncOk, () => { if (!quiet) flashSync('Could not save · check the connection'); }); else saveLocal(path, doc); }",
+     "function write(path, doc, quiet) { crmMemo = null; if (live && db) { const p = db.doc(path).set(doc); p.then(syncOk, () => { if (!quiet) flashSync('Could not save · check the connection'); }); return p; } saveLocal(path, doc); return null; }")
+rep2("function putOrder(o) { S.orders[o.id] = o; write('orders/' + o.id, o); }", "let LASTPUT = null;\nfunction putOrder(o) { S.orders[o.id] = o; return (LASTPUT = write('orders/' + o.id, o)); }")
+rep2("function finishPay() {\n  const p = C.pending; if (!p) return;", "function finishPay() {\n  const p = C.pending; if (!p || C.placing) return;\n  try { const ae = document.activeElement; if (ae && ae.blur) ae.blur(); } catch (e) {}")
+rep2("""  if (m.joined) editMe((y) => {
+    if (t.coupKey) y.coupons""", """  const placed = LASTPUT; LASTPUT = null;
+  const fin = () => {
+  if (m.joined) editMe((y) => {
+    if (t.coupKey) y.coupons""")
+rep2("""  render(true);
+}
+/* what the customer chose when they tapped Pay */""", """  render(true);
+  };
+  if (!REAL || !placed) return fin();
+  C.placing = true;
+  placed.then(() => { C.placing = false; fin(); }, (e) => {
+    C.placing = false; delete S.orders[o.id];
+    let why = String((e && e.message) || '');
+    if (e && e.name === 'AbortError') why = 'The shop did not answer in time. Check Orders before you order again.';
+    if (TABLES && /table was closed/i.test(why)) { C.tableSess = null; tableJoin(); }
+    stop('Order not placed', (why || 'Could not reach the shop. Check the internet and try again.') + (/[.!?]$/.test(why) ? '' : '.') + NO);
+  });
+}
+/* what the customer chose when they tapped Pay */""")
+# opening hours that end after midnight (17:00 to 02:00)
+rep2("function isOpen(s, t = Date.now()) { if (s.h24) return true; const d0 = bkMid(t); return t >= d0 + hhmmMs(s.open) && t < d0 + hhmmMs(s.close) - 15 * 60000; }",
+     "function isOpen(s, t = Date.now()) { if (s.h24) return true; const d0 = bkMid(t), op = hhmmMs(s.open), cl = hhmmMs(s.close); return cl > op ? t >= d0 + op && t < d0 + cl - 15 * 60000 : t >= d0 + op || t < d0 + cl - 15 * 60000; }")
+rep2("const open = atTime(s.open, day), close = atTime(s.close, day) - 15 * 60000;", "const open = atTime(s.open, day), close = atTime(s.close, day) + (hhmmMs(s.close) <= hhmmMs(s.open) ? 864e5 : 0) - 15 * 60000;")
+# a real shop: no demo group order, slides, reviews, scan simulator, demo map or demo coupons
+rep2("const BANNERS = TABLES ? R_BANNERS : [", """const REAL_BANNERS = () => [
+  { t: 'Welcome to ' + SHOPNAME(), s: TABLES ? 'Order from your phone, and we bring it to your table' : 'Order ahead and pick up at the counter', a: 'go', v: 'menu', bg: 'linear-gradient(150deg,#1f5a43,#2f7a5c)' },
+  { t: TABLES ? 'Order more any time' : 'Skip the line', s: TABLES ? 'Everything goes on one bill for your table' : 'We start making it when you order', a: 'go', v: 'menu', bg: 'linear-gradient(150deg,#6b4a1f,#d8b27a)' },
+];
+const BANNERS = REAL ? REAL_BANNERS() : TABLES ? R_BANNERS : [""")
+rep2("""<div class="quick"><button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button>""",
+     """<div class="quick">${REAL ? '' : `<button data-a="group">${ICON.group}<span>Group order</span></button><button data-a="scan">${ICON.scan}<span>Scan store QR</span></button>`}""")
+rep2("""    ${!loc ? `<button class="card locask" data-a="sheet" data-v="loc"><b>Find the nearest store</b>""", """    ${!loc && !REAL ? `<button class="card locask" data-a="sheet" data-v="loc"><b>Find the nearest store</b>""")
+rep2("""${!S.cfg.auto && inQueue(o) ? `<div class="card" style="text-align:center"><div class="small">Demo: move the order""", """${!REAL && !S.cfg.auto && inQueue(o) ? `<div class="card" style="text-align:center"><div class="small">Demo: move the order""")
+rep2("<div class=\"meta\"><span>${m.rate ? '★ ' + m.rate : 'New'}</span>", "<div class=\"meta\">${REAL ? '' : `<span>${m.rate ? '★ ' + m.rate : 'New'}</span>`}")
+rep2("${esc(m.th)} · ${m.rate ? `★ ${m.rate} (${(m.nrev / 1000).toFixed(1)}k reviews)` : 'New, no reviews yet'}", "${esc(m.th)}${REAL ? '' : ' · ' + (m.rate ? `★ ${m.rate} (${(m.nrev / 1000).toFixed(1)}k reviews)` : 'New, no reviews yet')}")
+rep2("${where === 'c' && m.rate ? `<div class=\"optg\"><div class=\"lb\">Reviews", "${!REAL && where === 'c' && m.rate ? `<div class=\"optg\"><div class=\"lb\">Reviews")
+rep2("Sip lid instead · +5 green points", "Sip lid instead${REAL ? '' : ' · +5 green points'}")
+rep2("data-a=\"ratesend\">Send review · +10 points</button>", "data-a=\"ratesend\">${REAL ? 'Send review' : 'Send review · +10 points'}</button>")
+rep2("<h4 style=\"margin:14px 0 6px\">Or pick a demo spot</h4>${DEMO_LOCS.map(", "${REAL ? '' : '<h4 style=\"margin:14px 0 6px\">Or pick a demo spot</h4>'}${(REAL ? [] : DEMO_LOCS).map(")
+rep2(">Bangkok · demo map</text>", ">${REAL ? '' : 'Bangkok · demo map'}</text>")
+rep2("Demo only. A real stored-value wallet in Thailand needs a Bank of Thailand e-money licence or a partner. See the notes in the architecture page.", "${REAL ? 'Test mode: this wallet is pretend, so you can try paying in the app. It is not shown when the shop takes real payments.' : 'Demo only. A real stored-value wallet in Thailand needs a Bank of Thailand e-money licence or a partner. See the notes in the architecture page.'}")
+rep2("is issued by e-Tax Invoice & e-Receipt. Demo only.</p>'", "is issued by e-Tax Invoice & e-Receipt.' + (REAL ? ' The shop sends it to your email.' : ' Demo only.') + '</p>'")
+rep2("'The PDF goes to ' + t.email + ' (demo, nothing is sent)'", "REAL ? 'The shop sends the PDF to ' + t.email + '.' : 'The PDF goes to ' + t.email + ' (demo, nothing is sent)'")
+# joining: in a real shop the rewards are the owner's own stamp card or points, and no coupons the owner never set up
+rep2("m.coupons = [...(m.coupons || []), { key: uid(), id: 'welcome', used: false }, { key: uid(), id: 'two15', used: false }, ...(REAL ? [] : [{ key: uid(), id: 'freedel', used: false }])];", "if (!REAL) m.coupons = [...(m.coupons || []), { key: uid(), id: 'welcome', used: false }, { key: uid(), id: 'two15', used: false }, { key: uid(), id: 'freedel', used: false }];")
+rep2("pushNote('Welcome to Member', 'You got 50 points, a ฿20 welcome coupon' + (REAL ? ' and 15% off 2 drinks' : ', 15% off 2 drinks and free delivery'));", "pushNote('Welcome to Member', REAL ? (!REWARDS ? 'Your member card is ready. Your orders and receipts are on Me.' : STAMPS ? `Your stamp card is ready: ${STAMPN} drinks give you 1 free drink.` : `Your member card is ready: 1 point for every ${baht(BPP)} you pay.`) : 'You got 50 points, a ฿20 welcome coupon, 15% off 2 drinks and free delivery');")
+rep2("<p class=\"small\">Free. Get a ฿20 welcome coupon and 50 points now.</p>", "<p class=\"small\">${REAL ? JOINLINE() : 'Free. Get a ฿20 welcome coupon and 50 points now.'}</p>", 2)
+rep2("const SLIDE_IMG =", "const JOINLINE = () => !REWARDS ? 'Free. Keep your orders and receipts in one place.' : STAMPS ? `Free. Get a stamp for every drink: ${STAMPN} stamps give you 1 free drink.` : `Free. Get 1 point for every ${baht(BPP)} you pay, and use points on your next bill.`;\nconst SLIDE_IMG =")
+rep2("<div class=\"small\">Get ฿20 off your first app order, points on every cup and a birthday drink.</div>", "<div class=\"small\">${REAL ? JOINLINE().replace(/^Free\\. /, '') : 'Get ฿20 off your first app order, points on every cup and a birthday drink.'}</div>")
+rep2("`<div class=\"banner\"><div style=\"flex:1\"><b>Join to unlock coupons</b><div class=\"small\">Members get a ฿20 welcome coupon</div></div></div>`", "(REAL ? '' : `<div class=\"banner\"><div style=\"flex:1\"><b>Join to unlock coupons</b><div class=\"small\">Members get a ฿20 welcome coupon</div></div></div>`)")
+rep2("${m.joined ? `<div class=\"small\">You'll earn ${t.earn} points${levelOf(m.life).mult > 1 ? ' (double points)' : ''} and ${cartCups(C.cart)} stamp(s)</div>` : '<div class=\"small\">Members earn points on this order</div>'}",
+     "${REAL && !REWARDS ? '' : REAL ? (m.joined ? `<div class=\"small\">${STAMPS ? `You'll get ${cartCups(C.cart)} stamp${cartCups(C.cart) === 1 ? '' : 's'} when it is done` : `You'll earn ${t.earn} point${t.earn === 1 ? '' : 's'} when you have paid`}</div>` : `<div class=\"small\">Members ${STAMPS ? 'collect stamps' : 'earn points'} on this order</div>`) : m.joined ? `<div class=\"small\">You'll earn ${t.earn} points${levelOf(m.life).mult > 1 ? ' (double points)' : ''} and ${cartCups(C.cart)} stamp(s)</div>` : '<div class=\"small\">Members earn points on this order</div>'}")
+rep2("<span>${o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + o.ptsEarn : 'Join to earn'}</span>", "<span>${REAL && STAMPS ? (o.memberId ? 'Stamps' : 'Stamp card') : o.memberId ? 'Points earned' : 'Points'}</span><span>${o.memberId ? '+' + (REAL && STAMPS ? cups(o) : o.ptsEarn) : 'Join to earn'}</span>")
+# store side: today's sales are what was paid; a restaurant's Admin tab talks about dishes; owner-set rewards only
+rep2("  const sales = os.reduce((a, o) => a + o.total, 0);\n  const by =", "  const sales = os.filter((o) => !o.unpaid).reduce((a, o) => a + o.total, 0);\n  const by =")
+rep2("<div><b>${baht(sales)}</b><span>sales</span></div>", "<div><b>${baht(sales)}</b><span>${REAL ? 'sales (paid)' : 'sales'}</span></div>")
+rep2("  ${prepPanelHTML()}\n", "  ${TABLES ? '' : prepPanelHTML()}\n")
+rep2("  ${sw('busy', '', busy, true, 'Too busy for drinks', 'Drinks off, bakery still on. Customers who tapped “Notify me” get a message when you turn it off')}", "  ${TABLES ? '' : sw('busy', '', busy, true, 'Too busy for drinks', 'Drinks off, bakery still on. Customers who tapped “Notify me” get a message when you turn it off')}")
+rep2("  <div style=\"margin-top:12px\"><label for=\"cap\"><b>Cups per 10-minute slot:", "  <div style=\"margin-top:12px;${TABLES ? 'display:none' : ''}\"><label for=\"cap\"><b>Cups per 10-minute slot:")
+rep2("${REAL ? payModePanel() : ''}<div class=\"panel\"><h4>Coupon campaigns</h4>${Object.entries(COUPONS).filter(([k]) => !(REAL && k === 'freedel')).map(([k, c]) => sw('coupoff', k, !S.cfg.coupOff[k], false, esc(c.title))).join('')}</div>",
+     "${REAL ? payModePanel() : `<div class=\"panel\"><h4>Coupon campaigns</h4>${Object.entries(COUPONS).map(([k, c]) => sw('coupoff', k, !S.cfg.coupOff[k], false, esc(c.title))).join('')}</div>`}")
+rep2("${esc(levelOf(m.life).name)} · ${m.points} pts · ${m.stamps}/10 stamps", "${REAL ? (STAMPS ? `${m.stamps}/${STAMPN} stamps` : `${m.points} points`) : `${esc(levelOf(m.life).name)} · ${m.points} pts · ${m.stamps}/10 stamps`}")
+rep2("<div><b>${r.stamps}/10</b><span>stamps</span></div>", "<div><b>${r.stamps}/${STAMPN}</b><span>stamps</span></div>")
+rep2("if (!(p >= 1 && p <= 999)) { msg('Price must be between ฿1 and ฿999.'); return; }", "if (!(p >= 1 && p <= 100000)) { msg('Price must be between ฿1 and ฿100,000.'); return; }")
+# the kitchen keeps an order still cooking after midnight
+rep2("(o.status === 'paid' || o.status === 'making') && new Date(o.createdAt).toDateString() === today).sort(", "(o.status === 'paid' || o.status === 'making') && Date.now() - o.createdAt < 18 * 3600e3).sort(")
+# sales file: discount, VAT included or added, readable channel names
+rep2("const rows = [['Date', 'Time', 'Order', TABLES ? 'Table' : 'Channel', 'Items', 'Subtotal', 'Service charge', 'VAT', 'Total', 'Paid', 'Paid with', 'Status']]", "const rows = [['Date', 'Time', 'Order', TABLES ? 'Table' : 'Channel', 'Items', 'Subtotal', 'Discount', 'Service charge', VATADD ? 'VAT (added)' : 'VAT (included)', 'Total', 'Paid', 'Paid with', 'Status']]")
+rep2("TABLES ? (o.table ? TL(o.table) : 'Takeaway') : o.channel, (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),\n    o.subtotal ?? '', o.svc || 0,", "TABLES ? (o.table ? TL(o.table) : 'Takeaway') : ({ pos: 'Counter', web: 'Web', line: 'LINE' }[o.channel] || o.channel), (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),\n    o.subtotal ?? '', o.discount || 0, o.svc || 0,")
+# every order card shows what it comes to, and any coupon or points discount, so staff see a free or cut-price order
+rep2("""<div class="bdg">${badges(o)}</div>""", """<div class="bdg">${badges(o)}</div>${REAL ? `<div class="smut" style="margin:2px 0 4px"><b>${baht(o.total)}</b>${(o.discount || 0) + (o.ptsVal || 0) ? ` · ${o.couponId === 'stamp' ? 'free drink' : 'points'} −${baht((o.discount || 0) + (o.ptsVal || 0))}` : ''}${o.unpaid ? ' · <b class="due">to pay</b>' : ''}</div>` : ''}""")
 out = R / 'app'
 (out / 'index.html').write_text(h)
 
