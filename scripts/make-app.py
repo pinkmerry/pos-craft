@@ -983,6 +983,28 @@ rep2("""<div class="bdg">${badges(o)}</div>""", """<div class="bdg">${badges(o)}
 out = R / 'app'
 (out / 'index.html').write_text(h)
 
+# the server prices every order line the same way the app does (item, size, oat milk, toppings), so it needs the
+# built-in menus: write them to server/menu-base.js, with only what pricing needs
+def js_block(start):
+    i = h.index(start); j = h.index('\n];', i); return h[i:j + 3]
+menu_src = '\n'.join([js_block('const R_CATS = ['), h[h.index('const R_DISH = '):h.index('\n', h.index('const R_DISH = '))], js_block('const R_MENU = ['),
+                      js_block('const BASE_MENU = ['), js_block('const TOPS = [')])
+gen = r"""const REAL = true, TABLES = false;
+%s
+const keep = (m) => { const o = { id: m.id, name: m.name, p: m.p, cat: m.cat }; for (const k of ['snack', 'milk', 'oat', 'opt', 'dish', 'glass']) if (m[k] !== undefined) o[k] = m[k]; return o; };
+process.stdout.write(JSON.stringify({ cafe: BASE_MENU.map(keep), restaurant: R_MENU.map(keep), tops: TOPS.map((t) => ({ id: t.id, p: t.p })), rcats: R_CATS.map((c) => c.id) }));
+""" % menu_src
+import shutil as _sh, subprocess as _sp
+if _sh.which('node'):
+    r = _sp.run(['node', '-e', gen], capture_output=True, text=True)
+    if r.returncode: sys.exit('menu export failed:\n' + r.stderr[:800])
+    mb = json.loads(r.stdout)
+    (R / 'server' / 'menu-base.js').write_text('/* Made by scripts/make-app.py from the app: the built-in menus and toppings, with only what pricing needs.\n   The server prices every customer order line from these and the shop\'s own menu edits. Do not edit by hand. */\n'
+        + 'export const BASE_MENUS = ' + json.dumps({'cafe': mb['cafe'], 'restaurant': mb['restaurant']}, ensure_ascii=False) + ';\n'
+        + 'export const TOPS = ' + json.dumps(mb['tops']) + ';\n'
+        + 'export const RESTAURANT_CATS = ' + json.dumps(mb['rcats']) + ';\n')
+    print(f"server/menu-base.js: {len(mb['cafe'])} cafe items, {len(mb['restaurant'])} restaurant items, {len(mb['tops'])} toppings")
+
 m = re.search(r'const STORES = [^\n\[]*\[(.*?)\n\];', h, re.S)
 stores = [{'id': i, 'name': n, 'th': t} for i, n, t in
           re.findall(r"\{ id: '([a-z0-9]+)', name: '([^']+)', th: '([^']+)'", m.group(1))]

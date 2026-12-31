@@ -34,7 +34,9 @@
      PUT  doc/<coll>/<id> | DELETE doc/<coll>/<id>
 */
 
-export const VERSION = '0.6.4';
+import { BASE_MENUS, TOPS, RESTAURANT_CATS } from './menu-base.js';
+
+export const VERSION = '0.6.5';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 /* the rich menu picture is the biggest thing a phone sends (about 1 MB as text) */
@@ -190,6 +192,40 @@ async function guardMember(store, id, data, cur, devOwner, shop) {
   data.coupons = nc.filter((x) => { const o = had.get(x.key); if (o) { if (o.used) x.used = true; x.id = o.id; return true; } if (x.id === 'stamp' && more > 0) { more--; x.used = false; return true; } return false; }).slice(0, 200);
   if (shop && shop.testPay === false) data.wallet = Math.min(Math.max(0, +data.wallet || 0), +c.wallet || 0);
   return data;
+}
+
+/* Every line of a customer's order is priced again here, the same way the app prices it: the item's price from the menu
+   (the built-in menu with the shop's own edits and dishes), plus a large size, oat milk and toppings where the item
+   offers them. A line that does not match is refused with the right price, so the phone can reload and show it.
+   Hidden, deleted and sold-out items, and a paused shop, are refused too. */
+async function checkPrices(store, d, shop) {
+  const kind = shop.kind === 'restaurant' ? 'restaurant' : 'cafe';
+  const menu = new Map((BASE_MENUS[kind] || []).map((m) => [m.id, m]));
+  const kindOf = (m) => m.kind || (m.dish || m.glass || RESTAURANT_CATS.includes(m.cat) ? 'restaurant' : 'cafe');
+  for (const r of await store.list('menu')) {
+    const m = r.data; if (!m || typeof m !== 'object' || !m.id) continue;
+    const b = menu.get(m.id);
+    if (b) menu.set(m.id, { ...b, ...m }); else if (/^x-/.test(m.id) && kindOf(m) === kind) menu.set(m.id, m);
+  }
+  const cfg = (await store.get('config/store'))?.data || {};
+  if (cfg.paused && cfg.paused[d.store]) return 'The shop paused online orders just now. Your order was not placed.';
+  const opt = (m, k) => !m.opt || m.opt[k] !== false;
+  for (const l of d.items) {
+    const m = menu.get(String(l.itemId || ''));
+    if (!m || m.hidden || m.deleted) return String(l.name || 'An item').slice(0, 60) + ' is not on the menu any more. Reload the page and try again.';
+    if (cfg.soldOut && cfg.soldOut[m.id]) return m.name + ' just sold out. Take it out of your order and try again.';
+    let want = +m.p;
+    if (m.snack) { l.size = 'R'; l.tops = []; l.milk = ''; }
+    else {
+      if (l.size !== 'L' || !opt(m, 'size')) l.size = 'R'; else want += 15;
+      if (l.milk === 'oat' && m.milk) { if (!m.oat) want += 15; } else if (l.milk && !m.milk) l.milk = '';
+      if (!opt(m, 'tops')) l.tops = [];
+      for (const t of l.tops || []) { const x = TOPS.find((y) => y.id === t); if (!x) return 'A topping on ' + m.name + ' is not on the menu any more. Reload the page and try again.'; want += x.p; }
+    }
+    if (!(Math.abs(want - l.unit) <= 0.01)) return m.name + ' costs ' + want + ' baht now (your order said ' + l.unit + '). Reload the page and try again.';
+    l.name = m.name;
+  }
+  return null;
 }
 
 /* A new order that uses a coupon or points: the coupon must be an unused one on the member card of the phone that
@@ -741,7 +777,8 @@ export async function handle(req, env, store, opts = {}) {
           if (!(Math.abs((+data.createdAt || 0) - now) < 10 * 60000)) data.createdAt = now;
           /* with test mode off, only the shop can say an order is paid: every new order waits for staff to tap Mark paid */
           if (shopInfo && shopInfo.testPay === false) { data.unpaid = true; if (data.pay === 'wallet') data.pay = 'counter'; }
-          /* a coupon or points must be on this phone's own member card, and are used up on it now */
+          /* every line priced from the menu, then a coupon or points from this phone's own member card, used up on it now */
+          if (shopInfo) { const bad = await checkPrices(store, data, shopInfo); if (bad) return fail(400, bad); }
           if (shopInfo) { const bad = await useRewards(store, data, devOwner, shopInfo); if (bad) return fail(400, bad); }
           /* a table order must belong to the table's open session: after Close table, an old phone has to scan again */
           if (data.table != null) {

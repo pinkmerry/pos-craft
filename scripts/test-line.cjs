@@ -55,7 +55,7 @@ const FAKE = (inClient, logged) => `window.liff = { _li: ${logged}, init: async 
   await e.goto(B + '/?go=me', { waitUntil: 'networkidle0' }); await sleep(3000);
   const gid = await e.evaluate(async () => { const id = 'g' + Date.now(), me = localStorage.getItem('pc-me'), sh = await fetch('api/shop').then((r) => r.json());
     const sub = 65, svc = sh.serviceCharge ? Math.round(sub * sh.serviceCharge / 100) : 0, pre = sub + svc, tot = sh.vatAdded && sh.vatRate ? pre + Math.round(pre * sh.vatRate / 100) : pre;
-    const r = await fetch('api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { id, no: 'A077', status: 'paid', store: sh.stores[0].id, customer: me, items: [{ itemId: 'x', name: 'Guest Tea', qty: 1, unit: 65 }], subtotal: sub, svc, total: tot, createdAt: Date.now() } }) });
+    const r = await fetch('api/doc/orders/' + id, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-poscraft-device': localStorage.getItem('pc-device') }, body: JSON.stringify({ data: { id, no: 'A077', status: 'paid', store: sh.stores[0].id, customer: me, items: [{ itemId: 'thai-cheese', name: 'Thai Tea Cheese Foam', qty: 1, unit: 65, tops: [] }], subtotal: sub, svc, total: tot, createdAt: Date.now() } }) });
     return r.ok ? id : null; });
   await e.evaluate(() => { const b = [...document.querySelectorAll('#phone [data-a]')].find((x) => /log in/i.test(x.innerText)); if (b) b.click(); }); await sleep(800);
   await e.evaluate(() => { const b = document.querySelector('[data-a="weblogin"]'); if (b) b.click(); }); await sleep(5000);

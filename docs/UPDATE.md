@@ -55,6 +55,16 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.6.5 (Dec 31, 2026)
+
+- **The server checks every price.** Each line of a customer's order is priced again on the server, the same way the
+  app prices it: the item's price from the menu (the built-in menu with your own price changes and your own dishes),
+  plus ฿15 for a large size, ฿15 for oat milk and each topping, where the item offers them. An order whose prices
+  don't match is refused, and the customer sees the right price and can order again. Hidden and deleted items,
+  sold-out items and a shop with online orders paused are refused on the server too, not only on the phone.
+- The built-in menus the server prices from are made from the app itself (`server/menu-base.js`, written by
+  `scripts/make-app.py`), so the two can't drift apart.
+
 ### 0.6.4 (Dec 30, 2026)
 
 A second full review before the free release, by four reviewers at once (security, server and database, customer side,

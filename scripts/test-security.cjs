@@ -10,10 +10,11 @@ const api = (path, { method = 'GET', body, tok, dev } = {}) => fetch(B + '/api/'
   method, headers: { 'content-type': 'application/json', 'x-poscraft-device': dev || 'nodev-' + rnd(), ...(tok ? { authorization: 'Bearer ' + tok } : {}) },
   body: body === undefined ? undefined : JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
 const put = (p, data, o) => api('doc/' + p, { method: 'PUT', body: { data }, ...o });
+const send = (o, dev) => put('orders/' + o.id, o, { dev });
 const feed = async (o) => { const all = []; let since = 0; for (;;) { const r = await api('changes?since=' + since, o); all.push(...r.json.docs); since = r.json.rev; if (!r.json.more) return all; } };
 const docOf = async (p, o) => { const d = (await feed(o)).filter((x) => x.p === p).pop(); return d && d.d; };
 let num = 100;
-const order = (st, extra) => { const unit = 120, qty = 1; num++;
+const order = (st, extra) => { const unit = 129, qty = 1; num++;
   return { id: 'o' + rnd().slice(0, 10), no: 'A' + num, store: st, channel: 'web', fulfil: 'pickup', slot: 'asap', status: 'paid', createdAt: Date.now(),
     items: [{ itemId: 'pad-thai', name: 'Pad Thai', qty, unit, tops: [] }], subtotal: unit * qty, discount: 0, fee: 0, svc: 0, vat: 0, total: unit * qty, pay: 'counter', ...extra }; };
 
@@ -32,7 +33,7 @@ const order = (st, extra) => { const unit = 120, qty = 1; num++;
   const s1 = await docOf('orders/' + oa.id, { tok: staff });
   ok(r1.status === 200 && s1 && s1.lockerNo === undefined && s1.lockerCode === undefined && !s1.awarded && !s1.paidAt, 'a customer order is saved without locker, award and paid fields it sent');
   ok(s1 && s1.unpaid === true, 'with test mode off, a new customer order waits for staff to mark it paid');
-  ok((await put('orders/o' + rnd().slice(0, 9), order('<b>x</b>'), { dev: A })).status === 400, 'an order for a branch that is not in the shop is refused');
+  ok((await send(order('<b>x</b>'), A)).status === 400, 'an order for a branch that is not in the shop is refused');
 
   // 2. no free orders: a discount needs a real coupon on the phone's own member card, points need real points
   const free = order(st); free.discount = free.subtotal; free.total = 0;
@@ -104,7 +105,37 @@ const order = (st, extra) => { const unit = 120, qty = 1; num++;
   const ev = await docOf('menu/x-evil', { dev: X });
   ok(ev && ev.c === undefined && ev.t === '#fff', 'a menu colour that is not a colour is dropped');
 
-  // 8. sign-in: wrong passwords slow down one network address only
+  // 8. every line is priced from the menu: built-in prices, the owner's own price edits and dishes, sizes and toppings
+  const cheap = order(st); cheap.items[0].unit = 1; cheap.subtotal = 1; cheap.total = 1;
+  const rc = await put('orders/' + cheap.id, cheap, { dev: A });
+  ok(rc.status === 400 && /Pad Thai with Prawns costs 129 baht/.test(rc.json.error), 'an order that says Pad Thai costs ฿1 is refused with the real price');
+  ok((await send(order(st), A)).status === 200, 'the same order at the menu price (฿129) goes through');
+  await put('menu/pad-thai', { id: 'pad-thai', name: 'Pad Thai with Prawns', p: 139, snack: true, dish: true, cat: 'rec' }, { tok: staff });
+  ok((await send(order(st), A)).status === 400, 'after the owner raises Pad Thai to ฿139, an order at the old ฿129 is refused');
+  const at139 = order(st); at139.items[0].unit = 139; at139.subtotal = 139; at139.total = 139;
+  ok((await put('orders/' + at139.id, at139, { dev: A })).status === 200, 'an order at the new ฿139 goes through');
+  await put('menu/x-platter', { id: 'x-platter', name: 'Seafood Platter', p: 1290, snack: true, dish: true, cat: 'main', custom: true }, { tok: staff });
+  const pl = order(st); pl.items = [{ itemId: 'x-platter', name: 'Seafood Platter', qty: 2, unit: 1290, tops: [] }]; pl.subtotal = 2580; pl.total = 2580;
+  ok((await put('orders/' + pl.id, pl, { dev: A })).status === 200, "the owner's own dish (Seafood Platter, ฿1,290) is priced from the menu too");
+  await put('menu/x-platter', { id: 'x-platter', name: 'Seafood Platter', p: 1290, snack: true, dish: true, cat: 'main', custom: true, hidden: true }, { tok: staff });
+  ok((await send({ ...pl, id: 'o' + rnd().slice(0, 10) }, A)).status === 400, 'a hidden dish cannot be ordered');
+  const ghost = order(st); ghost.items[0].itemId = 'x-nothing';
+  ok((await put('orders/' + ghost.id, ghost, { dev: A })).status === 400, 'an item that is not on the menu cannot be ordered');
+  await put('config/store', { paused: {}, busy: {}, cap: 12, soldOut: { 'pad-thai': true }, coupOff: {}, prep: {} }, { tok: staff });
+  const so = order(st); so.items[0].unit = 139; so.subtotal = 139; so.total = 139;
+  ok((await put('orders/' + so.id, so, { dev: A })).status === 400, 'a sold-out dish cannot be ordered');
+  await put('config/store', { paused: { [st]: true }, busy: {}, cap: 12, soldOut: {}, coupOff: {}, prep: {} }, { tok: staff });
+  const pa = order(st); pa.items[0].unit = 139; pa.subtotal = 139; pa.total = 139;
+  ok((await put('orders/' + pa.id, pa, { dev: A })).status === 400, 'while online orders are paused, a phone cannot order');
+  await put('config/store', { paused: {}, busy: {}, cap: 12, soldOut: {}, coupOff: {}, prep: {} }, { tok: staff });
+  // a cafe: large size, oat milk and toppings
+  await api('shop', { method: 'PUT', body: { ...(await api('shop')).json, kind: 'cafe' }, tok: own });
+  const cafe = (unit, line) => { const o = order(st); o.items = [{ itemId: 'jasmine-snow', name: 'Jasmine Snow Milk Tea', qty: 1, unit, size: 'L', milk: 'oat', tops: ['boba', 'cheese'], ...line }]; o.subtotal = unit; o.total = unit; return o; };
+  ok((await send(cafe(69 + 15 + 15 + 10 + 20), A)).status === 200, 'a large Jasmine Snow with oat milk, boba and cheese foam at ฿129 goes through');
+  ok((await send(cafe(69), A)).status === 400, 'the same drink priced as a plain ฿69 one is refused');
+  ok((await send(cafe(69 + 15 + 15 + 10, { tops: ['boba', 'gold-leaf'] }), A)).status === 400, 'a topping that is not on the menu is refused');
+
+  // 9. sign-in: wrong passwords slow down one network address only
   for (let i = 0; i < 8; i++) await api('login', { method: 'POST', body: { password: 'wrong-' + i } });
   ok((await api('login', { method: 'POST', body: { password: PW } })).status === 429, 'after 8 wrong passwords this address waits');
   const big = await fetch(B + '/api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"code":"' + 'A'.repeat(1600 * 1024) + '"}' });
