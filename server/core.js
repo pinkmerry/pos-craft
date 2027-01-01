@@ -36,7 +36,7 @@
 
 import { BASE_MENUS, TOPS, RESTAURANT_CATS } from './menu-base.js';
 
-export const VERSION = '0.6.5';
+export const VERSION = '0.7.0';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 /* the rich menu picture is the biggest thing a phone sends (about 1 MB as text) */
@@ -133,7 +133,7 @@ function checkGuestOrder(d, shop) {
 /* what a customer phone may change on its own order after placing it */
 const GUEST_ORDER_KEYS = ['rating', 'etax', 'status', 'cancelWhy', 'no', 'renumbered'];
 /* what the shop's own screens set on an order: a customer phone cannot send these on a new order */
-const SHOP_ORDER_KEYS = ['lockerNo', 'lockerCode', 'lockerFull', 'rider', 'doneBy', 'awarded', 'tableClosed', 'paidAt', 'renumbered', 'tableTag', 'refund'];
+const SHOP_ORDER_KEYS = ['lockerNo', 'lockerCode', 'lockerFull', 'rider', 'doneBy', 'awarded', 'tableClosed', 'paidAt', 'renumbered', 'tableTag', 'refund', 'slip'];
 const HEX = /^#[0-9a-fA-F]{3,8}$/;
 /* the order statuses in the order they happen; a stale copy on a slow tablet must not move an order back */
 const STEP = { paid: 1, making: 2, ready: 3, delivering: 4, done: 5, cancelled: 6 };
@@ -149,6 +149,7 @@ function mergeStaffOrder(cur, d) {
   if (Array.isArray(cur.items) && Array.isArray(d.items) && cur.items.length === d.items.length)
     d.items = d.items.map((l, i) => (l && cur.items[i] && cur.items[i].done && l.name === cur.items[i].name ? { ...l, done: true } : l));
   if (cur.awarded) d.awarded = true;
+  if (cur.slip) d.slip = cur.slip;
   return d;
 }
 /* points, stamps, coupons and the wallet on a member card: a phone may spend them, and add only what its own finished
@@ -253,6 +254,68 @@ async function useRewards(store, d, devOwner, shop) {
   }
   await store.put({ path: 'members/' + mid, coll: 'members', id: mid, data: card, owner: row.owner });
   return null;
+}
+
+/* ---------- slip check: a customer uploads the PromptPay slip, and one of three Thai slip-check services confirms the
+   transfer with the bank. The owner picks the service and pastes its API key in Shop setup. ---------- */
+export const SLIP_PROVIDERS = {
+  easyslip: { name: 'EasySlip', url: 'https://api.easyslip.com/v2/verify/bank', env: 'SLIP_EASYSLIP_URL' },
+  thunder: { name: 'Thunder', url: 'https://api.thunder.in.th/v2/verify/bank', env: 'SLIP_THUNDER_URL' },
+  slipok: { name: 'SlipOK', url: 'https://api.slipok.com/api/line/apikey/', env: 'SLIP_SLIPOK_URL', branch: true },
+};
+/* An API key has to be sent to the service, so it cannot be hashed like a password. It is kept encrypted (AES-GCM),
+   never sent back to any screen, and the owner replaces it by pasting a new one. The encryption key comes from the
+   cloud setting POSCRAFT_SECRET when there is one, otherwise from a random key kept in the database's private rows. */
+async function secretKey(store, env) {
+  let seed = env.POSCRAFT_SECRET && String(env.POSCRAFT_SECRET);
+  if (!seed) {
+    let k = (await store.get('_auth/slipkey'))?.data;
+    if (!k) { k = { v: rand(32) }; await store.put({ path: '_auth/slipkey', coll: '_auth', id: 'slipkey', data: k }); }
+    seed = k.v;
+  }
+  return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode('poscraft-secret:' + seed)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+const b64 = (u8) => { let t = ''; for (let i = 0; i < u8.length; i += 8192) t += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(t); };
+const unb64 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+async function seal(store, env, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { iv: b64(iv), ct: b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await secretKey(store, env), enc.encode(text)))) };
+}
+async function unseal(store, env, box) {
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, await secretKey(store, env), unb64(box.ct))); } catch (e) { return null; }
+}
+/* ask the service about one slip picture; the answer is the same shape for all three */
+async function verifySlip(env, cfg, key, image, due, remark) {
+  const p = SLIP_PROVIDERS[cfg.provider];
+  const m = image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+  try {
+    if (cfg.provider === 'slipok') {
+      const fd = new FormData();
+      fd.append('files', new Blob([unb64(m[2])], { type: m[1] }), 'slip.' + m[1].split('/')[1].replace('jpeg', 'jpg'));
+      fd.append('log', 'true'); fd.append('amount', String(due));
+      const r = await fetch((env[p.env] || p.url) + encodeURIComponent(cfg.branch || ''), { method: 'POST', headers: { 'x-authorization': key }, body: fd });
+      const j = await r.json().catch(() => null);
+      if (!j || !j.success || !j.data) return { ok: false, status: r.status, code: String(j && j.code || r.status), msg: j && j.message, data: j && j.data };
+      const d = j.data, dt = /^\d{8}$/.test(d.transDate || '') ? Date.parse(d.transDate.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') + 'T' + (d.transTime || '00:00:00') + '+07:00') : NaN;
+      return { ok: true, amount: +d.amount, ref: String(d.transRef || ''), date: dt, dup: false, receiver: null };
+    }
+    const r = await fetch(env[p.env] || p.url, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ base64: image, remark: String(remark).slice(0, 200), matchAmount: due, checkDuplicate: true, matchAccount: !!cfg.checkAccount }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.success || !j.data) return { ok: false, status: r.status, code: String((j && ((j.error && j.error.code) || j.code)) || r.status), msg: j && ((j.error && j.error.message) || j.message) };
+    const d = j.data, s = d.rawSlip || {}, a = s.amount || {};
+    return { ok: true, amount: +(a.amount != null ? a.amount : a.local && a.local.amount), ref: String(s.transRef || ''), date: Date.parse(s.date || ''), dup: !!d.isDuplicate, receiver: cfg.checkAccount ? !!d.matchedAccount : null };
+  } catch (e) { return { ok: false, status: 0, code: 'NETWORK', msg: String(e && e.message || e) }; }
+}
+/* what the customer reads when a slip is not accepted */
+function slipProblem(v) {
+  const c = String(v.code || '');
+  if (c === '1012') return ['dup', 'This slip was already used for another payment.'];
+  if (c === '1013') return ['amount', 'The amount on this slip does not match your order.'];
+  if (c === '1014') return ['receiver', "The money on this slip did not go to this shop's account. Please ask at the counter."];
+  if (c === 'SLIP_PENDING' || c === '1010' || c === '1009') return ['later', 'Your bank has not sent this slip yet. Try again in a few minutes.'];
+  if (['SLIP_NOT_FOUND', 'VALIDATION_ERROR', 'IMAGE_SIZE_TOO_LARGE', '1000', '1005', '1006', '1007', '1008', '1011'].includes(c)) return ['slip', 'We could not find a real transfer in this picture. Upload the slip picture from your bank app.'];
+  return ['shop', "The shop's slip check is not working right now. Please show the slip at the counter."];
 }
 
 /* The free version runs one shop with one branch. Many branches are part of POS Craft Pro. */
@@ -444,6 +507,7 @@ export async function handle(req, env, store, opts = {}) {
           if (open.length) return fail(409, 'Table ' + ((was.tableNames && was.tableNames[n - 1] && was.tableNames[n - 1].name) || n) + ' still has an open bill. Close that table first, then change the tables.');
         }
       }
+      if (was && was.slipCheck) shop.slipCheck = was.slipCheck;
       const rev = await store.put({ path: 'shop/info', coll: 'shop', id: 'info', data: shop });
       return json({ ok: true, rev, shop });
     }
@@ -629,6 +693,80 @@ export async function handle(req, env, store, opts = {}) {
     }
     await store.put({ path: k, coll: '_tables', id: k.slice(8), data: t });
     return json({ ok: true, ...t });
+  }
+
+  /* the owner picks a slip-check service and pastes its API key; the key is kept encrypted and never shown again */
+  if (path === 'slipcheck') {
+    if (!isOwner) return fail(403, 'Only the owner can change the slip check.');
+    const cur = (await store.get('_auth/slipcheck'))?.data || null;
+    const shopRow = await store.get('shop/info');
+    if (method === 'GET') {
+      if (!cur) return json({ provider: '' });
+      return json({ provider: cur.provider, name: SLIP_PROVIDERS[cur.provider].name, branch: cur.branch || '', checkAccount: !!cur.checkAccount, hint: cur.hint, at: cur.at, lastError: cur.lastError || null, needKey: !(await unseal(store, env, cur.box)) });
+    }
+    if (method !== 'PUT') return fail(405, 'Use PUT');
+    const pv = String(body && body.provider || '');
+    if (pv && !SLIP_PROVIDERS[pv]) return fail(400, 'Pick EasySlip, Thunder or SlipOK.');
+    const setShop = async (mark) => { if (shopRow && shopRow.data) { const d = { ...shopRow.data }; if (mark) d.slipCheck = mark; else delete d.slipCheck; await store.put({ path: 'shop/info', coll: 'shop', id: 'info', data: d }); } };
+    if (!pv) { if (cur) await store.del('_auth/slipcheck'); await setShop(null); return json({ ok: true, provider: '' }); }
+    const P = SLIP_PROVIDERS[pv], key = String(body && body.key || '').trim(), keep = cur && cur.provider === pv && !key;
+    if (!key && !keep) return fail(400, 'Paste the API key from ' + P.name + '.');
+    if (key && !/^[A-Za-z0-9._~+/=:-]{8,400}$/.test(key)) return fail(400, 'That does not look like an API key. Copy it again from ' + P.name + ', with no spaces.');
+    const branch = String(body && body.branch || '').trim();
+    if (P.branch && !/^\d{1,12}$/.test(branch)) return fail(400, 'Type the Branch ID from SlipOK (numbers only).');
+    const data = { provider: pv, branch: P.branch ? branch : undefined, checkAccount: !!(body && body.checkAccount !== false), box: key ? await seal(store, env, key) : cur.box, hint: key ? key.slice(-4) : cur.hint, at: Date.now() };
+    await store.put({ path: '_auth/slipcheck', coll: '_auth', id: 'slipcheck', data });
+    await setShop({ provider: pv, name: P.name });
+    return json({ ok: true, provider: pv, name: P.name, hint: data.hint, branch: data.branch || '', checkAccount: data.checkAccount });
+  }
+  /* a customer uploads the slip for an order (or for the table's bill); the service checks it with the bank, and the
+     order counts as paid only when the amount, the shop's account and a never-used slip all check out */
+  if (path === 'slip' && method === 'POST') {
+    const shop = (await store.get('shop/info'))?.data, cfg = (await store.get('_auth/slipcheck'))?.data;
+    if (!shop || shop.testPay !== false || !cfg || !SLIP_PROVIDERS[cfg.provider]) return fail(400, 'This shop does not check slips online. Please show the slip at the counter.');
+    if (!devOwner && !isStaff) return fail(401, 'This device has no id. Reload the page.');
+    const mine = await tries('slip', 40, 10);
+    if (mine.over) return fail(429, 'Too many slips from this network. Wait a few minutes, or show the slip at the counter.');
+    await mine.add();
+    const image = String(body && body.image || '');
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1400 * 1024) return fail(400, 'Send the slip as a picture (JPG, PNG or WebP) under 1 MB.');
+    let rows = [], remark = '';
+    if (body && body.order) {
+      const r = await store.get('orders/' + String(body.order).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80));
+      if (!r || r.deleted || !r.data) return fail(404, 'No such order.');
+      if (!isStaff && r.owner !== devOwner) return fail(403, 'Not your order');
+      rows = [r]; remark = r.data.no || '';
+    } else if (body && body.session) {
+      const st = String(body.store || ''), n = Math.floor(+body.table);
+      if (shop.kind !== 'restaurant' || !shop.stores.some((x) => x.id === st) || !(n >= 1 && n <= shop.tables)) return fail(404, 'That table is not in this shop.');
+      const t = await tableDoc(store, st, n);
+      if (!sameText(String(body.session), t.session)) return fail(409, 'This table was closed. Scan the QR on the table again.', { tableClosed: true });
+      rows = (await findOrders({ sess: t.session, store: st })).filter((r) => +r.data.table === n); remark = 'Table ' + n;
+    } else return fail(400, 'Send the order or the table.');
+    rows = rows.filter((r) => r.data.unpaid && r.data.status !== 'cancelled' && !r.data.tableClosed);
+    if (!rows.length) return fail(400, 'There is nothing left to pay here.');
+    const due = Math.round(rows.reduce((a, r) => a + (+r.data.total || 0), 0) * 100) / 100;
+    const key = await unseal(store, env, cfg.box);
+    if (!key) return fail(400, "The shop's slip check needs its API key again. Please show the slip at the counter.");
+    const v = await verifySlip(env, cfg, key, image, due, remark);
+    const no = async (kind, msg, status = 400) => {
+      if (kind === 'shop') await store.put({ path: '_auth/slipcheck', coll: '_auth', id: 'slipcheck', data: { ...cfg, lastError: { at: Date.now(), code: v.code || null, status: v.status || null, msg: String(v.msg || msg).slice(0, 200) } } });
+      return fail(status, msg, { slip: kind });
+    };
+    if (!v.ok) { const [kind, msg] = slipProblem(v); return no(kind, msg, kind === 'shop' ? 502 : 400); }
+    if (!v.ref) return no('slip', slipProblem({ code: '1011' })[1]);
+    if (v.dup) return no('dup', slipProblem({ code: '1012' })[1]);
+    if (v.receiver === false) return no('receiver', slipProblem({ code: '1014' })[1]);
+    if (!(v.amount + 0.001 >= due)) return no('amount', 'This slip is for ' + v.amount + ' baht, and there is ' + due + ' baht to pay.');
+    const first = Math.min(...rows.map((r) => +r.data.createdAt || Date.now()));
+    if (Number.isFinite(v.date) && v.date < first - 30 * 60000) return no('old', 'This slip is from before your order. Upload the slip for this payment.');
+    const sk = '_slips/' + (await sha('slip:' + v.ref)).slice(0, 40);
+    if ((await store.get(sk))?.data) return no('dup', slipProblem({ code: '1012' })[1]);
+    const now = Date.now(), ids = rows.map((r) => r.id);
+    await store.put({ path: sk, coll: '_slips', id: sk.slice(7), data: { orders: ids, amount: v.amount, by: cfg.provider, at: now } });
+    if (cfg.lastError) await store.put({ path: '_auth/slipcheck', coll: '_auth', id: 'slipcheck', data: { ...cfg, lastError: null } });
+    for (const r of rows) await store.put({ path: r.path, coll: 'orders', id: r.id, owner: r.owner, data: { ...r.data, unpaid: false, paidAt: now, pay: 'promptpay', slip: { by: SLIP_PROVIDERS[cfg.provider].name, at: now, amount: v.amount } } });
+    return json({ ok: true, amount: v.amount, orders: ids });
   }
 
   if (path === 'pair/new' && method === 'POST') {

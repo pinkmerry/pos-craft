@@ -980,6 +980,47 @@ rep2("const rows = [['Date', 'Time', 'Order', TABLES ? 'Table' : 'Channel', 'Ite
 rep2("TABLES ? (o.table ? TL(o.table) : 'Takeaway') : o.channel, (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),\n    o.subtotal ?? '', o.svc || 0,", "TABLES ? (o.table ? TL(o.table) : 'Takeaway') : ({ pos: 'Counter', web: 'Web', line: 'LINE' }[o.channel] || o.channel), (o.items || []).map((l) => l.qty + 'x ' + l.name).join('; '),\n    o.subtotal ?? '', o.discount || 0, o.svc || 0,")
 # every order card shows what it comes to, and any coupon or points discount, so staff see a free or cut-price order
 rep2("""<div class="bdg">${badges(o)}</div>""", """<div class="bdg">${badges(o)}</div>${REAL ? `<div class="smut" style="margin:2px 0 4px"><b>${baht(o.total)}</b>${(o.discount || 0) + (o.ptsVal || 0) ? ` · ${o.couponId === 'stamp' ? 'free drink' : 'points'} −${baht((o.discount || 0) + (o.ptsVal || 0))}` : ''}${o.unpaid ? ' · <b class="due">to pay</b>' : ''}</div>` : ''}""")
+
+# ---------- 0.7.0: the customer uploads the PromptPay slip and a slip-check service confirms it ----------
+rep2("const PPID = (REAL && PosCraftDB.shop && PosCraftDB.shop.promptpay) || '';", r"""const PPID = (REAL && PosCraftDB.shop && PosCraftDB.shop.promptpay) || '';
+const SLIPON = () => LIVEPAY && !!PPID && !!(PosCraftDB.shop && PosCraftDB.shop.slipCheck);
+const SLIPMSG = {};
+/* the upload button under a PromptPay QR; key is "o:<order id>" or "t:<table>" */
+function slipBox(key) {
+  if (!SLIPON()) return '';
+  const m = SLIPMSG[key];
+  return `<label class="btn block" style="margin-top:10px;${m && m.busy ? 'opacity:.6;pointer-events:none' : ''}">${m && m.busy ? 'Checking your slip…' : 'Upload your slip'}<input type="file" accept="image/*" data-slip="${esc(key)}" hidden></label>${m && m.text ? `<p class="small" style="margin:8px 0 0;color:${m.ok ? 'var(--tea,#2f6b4f)' : '#b3261e'}">${esc(m.text)}</p>` : '<p class="small" style="margin:8px 0 0">After you pay, upload the slip picture from your bank app. We check it with the bank, so nobody needs to look at your phone.</p>'}`;
+}
+/* make the slip picture small enough to send (about 1280 px, JPEG) */
+function slipShrink(file) {
+  return new Promise((ok, bad) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 1300 * 1024 && q > 0.4) { q -= 0.15; d = c.toDataURL('image/jpeg', q); } ok(d); };
+    im.onerror = () => { URL.revokeObjectURL(u); bad(new Error('not a picture')); }; im.src = u;
+  });
+}
+document.addEventListener('change', async (e) => {
+  const inp = e.target; if (!inp || !inp.dataset || !inp.dataset.slip || !inp.files || !inp.files[0]) return;
+  const key = inp.dataset.slip, f = inp.files[0]; inp.value = '';
+  SLIPMSG[key] = { busy: true }; renderC(true);
+  let image; try { image = await slipShrink(f); } catch (x) { SLIPMSG[key] = { text: 'That file is not a picture. Upload the slip picture from your bank app.' }; renderC(true); return; }
+  const body = key.startsWith('o:') ? { order: key.slice(2), image } : { store: C.store, table: C.table, session: C.tableSess, image };
+  const r = await PosCraftDB.call('slip', { method: 'POST', body, timeout: 45000 }).catch(() => null);
+  if (r && r.ok) {
+    (r.json.orders || []).forEach((id) => { const o = S.orders[id]; if (o) S.orders[id] = { ...o, unpaid: false, paidAt: Date.now(), pay: 'promptpay', slip: { at: Date.now(), amount: r.json.amount } }; });
+    SLIPMSG[key] = { ok: true, text: 'Paid. The bank confirmed ' + baht(r.json.amount) + '. Thank you!' };
+    pushNote('Payment received', 'The bank confirmed your PromptPay payment of ' + baht(r.json.amount) + '.');
+  } else SLIPMSG[key] = { text: (r && r.json && r.json.error) || 'We could not check the slip just now. Check your internet and try again, or show the slip at the counter.' };
+  renderC(true);
+});""")
+rep2("""<p class="small">Scan with any Thai bank app, pay, then show the slip ${o.table ? 'to your server' : 'at the counter when you pick up order ' + esc(o.no)}.</p></div>`;""",
+     """${SLIPON() ? slipBox('o:' + o.id) : `<p class="small">Scan with any Thai bank app, pay, then show the slip ${o.table ? 'to your server' : 'at the counter when you pick up order ' + esc(o.no)}.</p>`}</div>`;""")
+rep2("""<p class="small">Scan with any Thai bank app, then show the slip to your server. Or pay your server in cash.</p></div>`""",
+     """${SLIPON() ? slipBox('t:' + C.table) + '<p class="small">Or pay your server in cash.</p>' : '<p class="small">Scan with any Thai bank app, then show the slip to your server. Or pay your server in cash.</p>'}</div>`""")
+rep2("""${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : ''}""",
+     """${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : o.slip ? `<span class="smut" style="align-self:center" title="Checked with the bank by ${esc(o.slip.by || 'the slip check')}">✓ Slip checked</span>` : ''}""")
+
 out = R / 'app'
 (out / 'index.html').write_text(h)
 

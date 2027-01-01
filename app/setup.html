@@ -310,6 +310,7 @@ async function showOwner() {
   <nav class="tabs">${tab('home', 'shop', 'Get started')}${tab('shop', R ? 'table' : 'cup', R ? 'Shop and tables' : 'Shop')}${tab('team', 'people', 'Staff and devices')}${tab('line', 'line', 'LINE')}${tab('acct', 'key', 'Owner account')}</nav>
   <section class="sec" data-s="home"><div class="card"><div class="sechead">${icon('shop')}<h2>Get your shop ready</h2></div><p class="mut" id="todop">A few steps. Do them in any order.</p><div class="prog"><i id="todobar" style="width:0"></i></div><div id="todo"></div></div></section>
   <section class="sec" data-s="shop"><div class="card"><div class="sechead">${icon(R ? 'table' : 'cup')}<h2>${R ? 'Shop, tables and payments' : 'Shop and payments'}</h2></div><div id="shopform"></div></div>
+  <div class="card" id="slipcard"><div class="sechead">${icon('pay')}<h2>Slip check for PromptPay <span class="th">(optional)</span></h2></div><div id="slipform" class="mut">Loading…</div></div>
   <div class="card"><div class="sechead">${icon('screen')}<h2>Home page slides</h2></div><p class="mut">The 3 slides that turn at the top of the customer app's home page. Leave a slide off to keep the built-in one.</p><div id="slideform" class="mut">Loading…</div></div></section>
   <section class="sec" data-s="team">
   <div class="card" id="staffcard"><div class="sechead">${icon('people')}<h2>Staff</h2></div><p class="mut">Add each person who works in the shop. They scan a join code with their own phone or the shop tablet and get the store screens. Only you can change these settings. Remove a person and all their devices are signed out.</p>
@@ -342,7 +343,7 @@ async function showOwner() {
     const r = await call('staff', 'POST', { name }); if (!r.ok) return ($('#est').textContent = errOf(r));
     $('#est').textContent = ''; $('#stname').value = ''; await loadStaff(); staffCode(r.json.staff.id);
   };
-  drawShopForm(); drawSlides(); drawLine(); loadStaff(); loadDevices(); loadLineCustomers(); checkUpdate();
+  drawShopForm(); drawSlip(); drawSlides(); drawLine(); loadStaff(); loadDevices(); loadLineCustomers(); checkUpdate();
 }
 
 /* ---------- the owner's checklist ---------- */
@@ -606,6 +607,43 @@ function drawShopForm() {
 }
 /* ---------- the customer app's home page slides: title, line of text and a picture, kept as config/slide1..3 ---------- */
 const SLIDE_W = 1200, SLIDE_H = 600;
+/* ---------- slip check: pick one of three Thai slip-check services and paste its API key ---------- */
+const SLIPS = {
+  easyslip: { name: 'EasySlip', site: 'https://developer.easyslip.com', price: 'Free trial: 50 slips in 7 days. Paid plans start at ฿99 a month for 250 slips (EasySlip, Dec 2026).',
+    steps: ['Open <b>developer.easyslip.com</b> and sign up.', 'Confirm who you are (EasySlip asks for ID once).', 'Open <b>Applications</b> and tap <b>Create</b>. To check that the money went to you, add your bank account or PromptPay there too.', 'Copy the <b>API key</b> and paste it below.'] },
+  thunder: { name: 'Thunder', site: 'https://developer.thunder.in.th', price: 'Free trial: 100 slips in 15 days. Paid plans start at ฿159 for 400 slips (Thunder, Dec 2026).',
+    steps: ['Open <b>developer.thunder.in.th</b> and sign up.', 'Pick the free trial or a plan.', 'Make an application. To check that the money went to you, add your bank account or PromptPay to it.', 'Copy the <b>API key</b> and paste it below.'] },
+  slipok: { name: 'SlipOK', site: 'https://slipok.com', price: 'Plans and prices are on slipok.com.', branch: true,
+    steps: ['Add the <b>SlipOK</b> LINE account as a friend (from slipok.com) and pick a plan.', 'Add your shop\'s bank account in SlipOK, so it can check slips are paid to you.', 'In SlipOK\'s menu, open the <b>API</b> part. It shows a <b>Branch ID</b> (a number) and an <b>API key</b>.', 'Paste both below.'] },
+};
+async function drawSlip(msg) {
+  const host = $('#slipform'); if (!host) return;
+  const r = await call('slipcheck'); if (!r.ok) { host.textContent = errOf(r); return; }
+  const cur = r.json || {}, pv = W.slipPick || cur.provider || 'easyslip', P = SLIPS[pv], saved = cur.provider === pv;
+  host.className = '';
+  host.innerHTML = `<p class="mut">A customer who pays by PromptPay uploads the slip picture from their bank app. A slip-check service asks the bank, and the order turns <b>Paid</b> by itself when the amount is right, the money went to you and the slip was never used before. Staff no longer check slips by eye. Without this, staff tap <b>Mark paid</b> as before.</p>
+    ${cur.provider ? `<p><span class="pill">On: ${esc(cur.name)}</span> key ending <b>…${esc(cur.hint)}</b>${cur.branch ? `, Branch ID ${esc(cur.branch)}` : ''}</p>` : '<p><span class="pill warn">Off</span></p>'}
+    ${cur.needKey ? '<p class="err">The saved key cannot be read any more (the shop\'s secret setting changed). Paste the key again.</p>' : ''}
+    ${cur.lastError ? `<p class="err">Last check failed ${esc(new Date(cur.lastError.at).toLocaleString())}: ${esc(cur.lastError.msg || cur.lastError.code)}. Check the key and your plan with ${esc(cur.name)}. It clears after the next good slip.</p>` : ''}
+    ${W.testPay !== false ? '<p class="mut">Slips are checked only when <b>Test mode</b> is off (above).</p>' : ''}
+    <label>Service<select id="slpv">${Object.entries(SLIPS).map(([k, v]) => `<option value="${k}" ${k === pv ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>
+    <p class="mut">${esc(P.price)}</p>
+    <ol class="mut" style="margin:0 0 10px 18px;padding:0">${P.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+    ${P.branch ? `<label>Branch ID<input id="slbr" inputmode="numeric" autocomplete="off" value="${esc(saved ? cur.branch : '')}" placeholder="12345"></label>` : ''}
+    <label>API key${saved ? ' (leave empty to keep the saved key)' : ''}<input id="slkey" type="password" autocomplete="off" spellcheck="false" placeholder="${saved ? 'Saved: …' + esc(cur.hint) : 'Paste the key from ' + P.name}"></label>
+    ${P.branch ? '' : `<label class="ck"><input type="checkbox" id="slacc" ${!saved || cur.checkAccount ? 'checked' : ''}><span><b>Only accept slips paid to my account</b><br><span class="mut">Uses the bank account or PromptPay you added in ${P.name}.</span></span></label>`}
+    <p class="mut">The key is kept locked (encrypted) in your database and never shown again, not even to you. To change it, paste a new one here. If someone else may have seen it, make a new key at ${P.name} first.</p>
+    <div class="actions"><button id="slsave">${saved ? 'Save' : 'Turn on ' + P.name}</button>${cur.provider ? '<button class="ghost" id="sloff">Turn off</button>' : ''}</div><p class="err" id="esl">${msg ? `<span class="ok">${esc(msg)}</span>` : ''}</p>`;
+  $('#slpv').onchange = () => { W.slipPick = $('#slpv').value; drawSlip(); };
+  $('#slsave').onclick = async () => {
+    const body = { provider: pv, key: $('#slkey').value.trim(), branch: $('#slbr') ? $('#slbr').value.trim() : undefined, checkAccount: $('#slacc') ? $('#slacc').checked : true };
+    $('#slsave').disabled = true; const x = await call('slipcheck', 'PUT', body); $('#slsave').disabled = false;
+    if (!x.ok) return ($('#esl').textContent = errOf(x));
+    W.slipPick = null; drawSlip(P.name + ' is on. Customers can upload their PromptPay slip now.');
+  };
+  if ($('#sloff')) $('#sloff').onclick = async () => { const x = await call('slipcheck', 'PUT', { provider: '' }); if (!x.ok) return ($('#esl').textContent = errOf(x)); W.slipPick = null; drawSlip('Slip check is off. The key was removed.'); };
+}
+
 async function drawSlides() {
   const host = $('#slideform'); if (!host) return;
   /* each slide is read on its own, so a shop with years of orders still sees its slides here */

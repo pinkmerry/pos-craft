@@ -153,6 +153,13 @@ The restaurant starts with a sample Thai menu. Change dishes and prices in the s
 3. See your sales on the store screen's **Sales** tab: a calendar for the month, a week chart, or one day with every
    order, with top items, payment methods and a CSV file. Every order stays in your database for your tax records.
 
+### Slip check for PromptPay (optional)
+
+So staff don't have to look at each customer's bank app: in **Shop setup → Shop**, open **Slip check for PromptPay**,
+pick EasySlip, Thunder or SlipOK, follow the steps on the card to get an API key from that service, paste it, and tap
+**Turn on**. Test mode must be off. Customers then see **Upload your slip** under the PromptPay QR, and a checked slip
+marks the order paid by itself. Prices and details: [SLIPCHECK.md](SLIPCHECK.md).
+
 ### Rewards and home page slides
 
 รางวัลสมาชิก และสไลด์หน้าแรกของแอปลูกค้า
@@ -211,9 +218,11 @@ shows on the counter iPad and in the kitchen. Press **Start making**, then **Don
 
 ## Good to know
 
-- **Nothing checks the bank yet.** In test mode the payment screens are pretend. With test mode off, staff check
-  each PromptPay transfer by eye and tap **Mark paid**. The server checks every order total and every stamp and point,
-  but there is no real wallet top-up yet, so don't sell wallet credit.
+- **Checking PromptPay slips.** In test mode the payment screens are pretend. With test mode off, staff check each
+  PromptPay transfer by eye and tap **Mark paid**, unless you turn on the **Slip check** in Shop setup: then the
+  customer uploads the slip and EasySlip, Thunder or SlipOK confirms it with the bank
+  ([SLIPCHECK.md](SLIPCHECK.md)). The server checks every order total and every stamp and point, but there is no real
+  wallet top-up yet, so don't sell wallet credit.
 - **Pickup only.** POS Craft is for order-ahead and pickup at the counter. There is no delivery or rider screen.
 - **Free limits.** Cloudflare's free plan allows 100,000 requests a day. Each open shop screen checks for new orders
   about every 2.5 seconds (every 20 seconds when hidden). Three shop screens open for 12 hours use about 50,000 a day.

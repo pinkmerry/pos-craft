@@ -55,6 +55,16 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.7.0 (Jan 1, 2027)
+
+- **Slip check for PromptPay.** The customer uploads the slip picture under the PromptPay QR (for a pickup order or a
+  table's bill), and EasySlip, Thunder or SlipOK checks it with the bank. The order turns **Paid** by itself when the
+  amount is right, the money went to your account and the slip was never used before; the store screen shows
+  **✓ Slip checked**. The owner picks the service and pastes its API key in **Shop setup → Shop**, with the steps for
+  getting a key shown for each service. The key is kept encrypted and never shown again. Guide and price comparison:
+  [SLIPCHECK.md](SLIPCHECK.md).
+- New test `scripts/test-slip.cjs` (28 checks) with stand-ins for the three services in `scripts/mock-slip.cjs`.
+
 ### 0.6.5 (Dec 31, 2026)
 
 - **The server checks every price.** Each line of a customer's order is priced again on the server, the same way the

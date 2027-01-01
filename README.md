@@ -4,7 +4,7 @@ Free, open-source ordering and POS for food and drink shops in Thailand: tea, co
 Customers order ahead for pickup in LINE or a web browser. The shop runs orders, kitchen screen, counter POS,
 pickup TV screen, menu and members from the same app.
 
-> **Status: 0.6.5, ready for a pilot.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders
+> **Status: 0.7.0, ready for a pilot.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders
 > through your own database, and store screens need a shop login. Works for a cafe (order ahead, pick up) and for a
 > restaurant (a QR on every table, one bill per table). Customers order in LINE or a web browser. Payments: a test mode
 > with pretend payment screens, or real mode where customers pay at the counter or by your PromptPay QR and staff tap
@@ -107,6 +107,9 @@ At setup (and later in Shop setup or the store's **Admin** tab) the owner picks:
 - **Test mode on:** pretend PromptPay, card and wallet screens, so you can try ordering end to end.
 - **Test mode off:** customers pay at the counter, or scan a real PromptPay QR with your number and the amount. Each
   order shows **To pay** on the store screen until staff tap **Mark paid**. A phone cannot mark its own order paid.
+- **Slip check (optional):** the customer uploads the PromptPay slip and EasySlip, Thunder or SlipOK confirms it with
+  the bank, so the order turns **Paid** by itself. You pick the service and paste its API key in Shop setup:
+  [docs/SLIPCHECK.md](docs/SLIPCHECK.md).
 
 ## Shop devices
 
@@ -123,7 +126,7 @@ at any time. Customer phones never see store screens, other people's names or pi
 | Menu editor, sold-out, pause store, table and store QR posters | Order-ready messages in LINE |
 | Members, stamp card or points, LINE login, rich menu, home slides | Member segments and coupons by segment |
 | Service charge, VAT, online receipts, sales by day, week and month | Payment gateway with auto-confirm and refunds |
-| PromptPay QR or pay at the counter, staff mark paid; staff accounts | Advanced reports, backups, support |
+| PromptPay QR or pay at the counter, staff mark paid or slip check (EasySlip, Thunder, SlipOK); staff accounts | Advanced reports, backups, support |
 | Install as an app, opens offline | |
 
 Pro modules are not in this repo. See [COMMERCIAL.md](COMMERCIAL.md).
@@ -132,9 +135,8 @@ Pro modules are not in this repo. See [COMMERCIAL.md](COMMERCIAL.md).
 
 - **Done:** cafe and restaurant modes, table QR and one bill per table, kitchen screen, staff accounts, service charge,
   VAT, receipts and sales, LINE login with rich menu, rewards and home slides set by the owner, server checks on every
-  order and member card, one-press updates. What changed in each version: [docs/UPDATE.md](docs/UPDATE.md#whats-new).
-- **Next:** restaurant point value and cap settings, an automatic PromptPay slip check, Thai/English switch, receipt
-  printer.
+  order and member card, one-press updates, PromptPay slip check. What changed in each version: [docs/UPDATE.md](docs/UPDATE.md#whats-new).
+- **Next:** restaurant point value and cap settings, Thai/English switch, receipt printer.
 
 ## How it is built
 

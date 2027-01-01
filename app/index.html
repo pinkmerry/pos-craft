@@ -981,7 +981,7 @@ function myTableHTML() {
     ${!C.tableSess ? (TCODE ? `<div class="warn">${lastBillOf() ? 'To order again, type the new table code from your server.' : "Type your table code to see this table's bill."}</div><button class="btn block" data-a="sheet" data-v="tablecode">Type the table code</button>` : `<button class="btn block" data-a="go" data-v="menu">${lastBillOf() ? 'Order again' : 'See the menu'}</button>`) : !os.length ? `<div class="card"><b>Nothing ordered yet</b><div class="small">Everyone at ${esc(TL(C.table).toLowerCase())} can order from their own phone. It all goes on one bill.</div></div><button class="btn block" data-a="go" data-v="menu">See the menu</button>` : `
     <div class="card">${os.map((o) => `<div class="ord" data-a="open" data-v="${esc(o.id)}"><div style="display:flex;justify-content:space-between"><b>${esc(o.no)}${o.customer === ME ? ' · you' : ''}</b><span class="small">${esc(statusName(o))}</span></div>${o.items.map((l) => `<div style="display:flex;justify-content:space-between" class="small"><span>${l.qty}× ${esc(l.name)}${l.done ? ' ✓' : ''}</span><span>${baht(l.unit * l.qty)}</span></div>`).join('')}</div>`).join('')}
       <div style="display:flex;justify-content:space-between;margin-top:8px"><b>Total</b><b>${baht(tot)}</b></div>${(() => { const sv = os.reduce((a, o) => a + (o.svc || 0), 0), va = os.reduce((a, o) => a + (o.vatAdded ? o.vat || 0 : 0), 0); return (sv ? `<div style="display:flex;justify-content:space-between" class="small"><span>Incl. service charge</span><span>${baht(sv)}</span></div>` : '') + (va ? `<div style="display:flex;justify-content:space-between" class="small"><span>Incl. VAT ${VATP}%</span><span>${baht(va)}</span></div>` : ''); })()}${due && due !== tot ? `<div style="display:flex;justify-content:space-between" class="small"><span>Still to pay</span><span>${baht(due)}</span></div>` : ''}</div>
-    ${due ? (LIVEPAY && PPID ? `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">Pay ${baht(due)} by PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, due))}</div><p class="small">Scan with any Thai bank app, then show the slip to your server. Or pay your server in cash.</p></div>` : '') + `<button class="btn block" data-a="tcall" data-v="bill">Ask for the bill</button>` : '<div class="card"><b>All paid</b><div class="small">Thank you for coming. Your receipt is below.</div></div>'}
+    ${due ? (LIVEPAY && PPID ? `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">Pay ${baht(due)} by PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, due))}</div>${SLIPON() ? slipBox('t:' + C.table) + '<p class="small">Or pay your server in cash.</p>' : '<p class="small">Scan with any Thai bank app, then show the slip to your server. Or pay your server in cash.</p>'}</div>` : '') + `<button class="btn block" data-a="tcall" data-v="bill">Ask for the bill</button>` : '<div class="card"><b>All paid</b><div class="small">Thank you for coming. Your receipt is below.</div></div>'}
     <button class="btn ghost block" data-a="mybill" style="margin-top:8px">${due ? 'See the bill' : 'Receipt for the table'}</button><button class="btn ghost block" data-a="go" data-v="menu" style="margin-top:8px">Order more</button>`}
   </div>`;
 }
@@ -1124,6 +1124,37 @@ async function closeTable(n, how) {
   render(true);
 }
 const PPID = (REAL && PosCraftDB.shop && PosCraftDB.shop.promptpay) || '';
+const SLIPON = () => LIVEPAY && !!PPID && !!(PosCraftDB.shop && PosCraftDB.shop.slipCheck);
+const SLIPMSG = {};
+/* the upload button under a PromptPay QR; key is "o:<order id>" or "t:<table>" */
+function slipBox(key) {
+  if (!SLIPON()) return '';
+  const m = SLIPMSG[key];
+  return `<label class="btn block" style="margin-top:10px;${m && m.busy ? 'opacity:.6;pointer-events:none' : ''}">${m && m.busy ? 'Checking your slip…' : 'Upload your slip'}<input type="file" accept="image/*" data-slip="${esc(key)}" hidden></label>${m && m.text ? `<p class="small" style="margin:8px 0 0;color:${m.ok ? 'var(--tea,#2f6b4f)' : '#b3261e'}">${esc(m.text)}</p>` : '<p class="small" style="margin:8px 0 0">After you pay, upload the slip picture from your bank app. We check it with the bank, so nobody needs to look at your phone.</p>'}`;
+}
+/* make the slip picture small enough to send (about 1280 px, JPEG) */
+function slipShrink(file) {
+  return new Promise((ok, bad) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 1300 * 1024 && q > 0.4) { q -= 0.15; d = c.toDataURL('image/jpeg', q); } ok(d); };
+    im.onerror = () => { URL.revokeObjectURL(u); bad(new Error('not a picture')); }; im.src = u;
+  });
+}
+document.addEventListener('change', async (e) => {
+  const inp = e.target; if (!inp || !inp.dataset || !inp.dataset.slip || !inp.files || !inp.files[0]) return;
+  const key = inp.dataset.slip, f = inp.files[0]; inp.value = '';
+  SLIPMSG[key] = { busy: true }; renderC(true);
+  let image; try { image = await slipShrink(f); } catch (x) { SLIPMSG[key] = { text: 'That file is not a picture. Upload the slip picture from your bank app.' }; renderC(true); return; }
+  const body = key.startsWith('o:') ? { order: key.slice(2), image } : { store: C.store, table: C.table, session: C.tableSess, image };
+  const r = await PosCraftDB.call('slip', { method: 'POST', body, timeout: 45000 }).catch(() => null);
+  if (r && r.ok) {
+    (r.json.orders || []).forEach((id) => { const o = S.orders[id]; if (o) S.orders[id] = { ...o, unpaid: false, paidAt: Date.now(), pay: 'promptpay', slip: { at: Date.now(), amount: r.json.amount } }; });
+    SLIPMSG[key] = { ok: true, text: 'Paid. The bank confirmed ' + baht(r.json.amount) + '. Thank you!' };
+    pushNote('Payment received', 'The bank confirmed your PromptPay payment of ' + baht(r.json.amount) + '.');
+  } else SLIPMSG[key] = { text: (r && r.json && r.json.error) || 'We could not check the slip just now. Check your internet and try again, or show the slip at the counter.' };
+  renderC(true);
+});
 /* Thai QR (PromptPay) payload with the amount, so any Thai bank app fills in the shop and the price */
 function promptPayPayload(id, amount) {
   const f = (k, v) => k + String(v.length).padStart(2, '0') + v;
@@ -1135,7 +1166,7 @@ function promptPayPayload(id, amount) {
 }
 function payDueHTML(o) {
   if (!o.unpaid || o.status === 'cancelled') return '';
-  if (o.pay === 'promptpay' && PPID) return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} · PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, o.total))}</div><p class="small">Scan with any Thai bank app, pay, then show the slip ${o.table ? 'to your server' : 'at the counter when you pick up order ' + esc(o.no)}.</p></div>`;
+  if (o.pay === 'promptpay' && PPID) return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)} · PromptPay</h4><div style="width:200px;margin:0 auto">${realQR(promptPayPayload(PPID, o.total))}</div>${SLIPON() ? slipBox('o:' + o.id) : `<p class="small">Scan with any Thai bank app, pay, then show the slip ${o.table ? 'to your server' : 'at the counter when you pick up order ' + esc(o.no)}.</p>`}</div>`;
   return `<div class="card" style="text-align:center"><h4 style="margin:0 0 6px">To pay ${baht(o.total)}${o.table ? '' : ' at the counter'}</h4><p class="small">${o.table ? 'Pay your server or at the counter when you finish. Everything at table ' + o.table + ' is on one bill.' : 'Pay with cash or a bank transfer when you pick up order ' + esc(o.no) + '.'}</p></div>`;
 }
 function payModePanel() {
@@ -2750,7 +2781,7 @@ function ocHTML(o) {
   <div class="bdg">${badges(o)}</div>${REAL ? `<div class="smut" style="margin:2px 0 4px"><b>${baht(o.total)}</b>${(o.discount || 0) + (o.ptsVal || 0) ? ` · ${o.couponId === 'stamp' ? 'free drink' : 'points'} −${baht((o.discount || 0) + (o.ptsVal || 0))}` : ''}${o.unpaid ? ' · <b class="due">to pay</b>' : ''}</div>` : ''}
   <ul>${o.items.map((l) => `<li>${l.qty}× ${esc(l.name)}${o.group ? ` <em class="who">${esc(l.who)}</em>` : ''}<small>${esc(optText(l))}</small></li>`).join('')}</ul>${o.note ? `<div class="snote">Note: ${esc(o.note)}</div>` : ''}
   ${!d && !o.locker && !o.table && o.status === 'ready' && o.pickupCode && o.channel !== 'pos' ? `<div class="snote">Check pickup code ${esc(o.pickupCode)}${REAL ? '' : ' or scan the customer\'s QR'}</div>` : ''}${o.lockerNo && o.status === 'ready' ? `<div class="snote">Locker ${esc(o.lockerNo)} · code ${esc(o.lockerCode)}</div>` : ''}${d && o.rider ? `<div class="snote">Rider ${esc(o.rider.name)} · ${esc(o.rider.bike)}</div>` : d && o.status === 'ready' ? '<div class="snote">Finding a rider…</div>' : ''}
-  <div class="acts">${label ? `<button class="sbtn ${nx === 'ready' ? 'gold' : 'go'}" data-a="adv" data-v="${esc(o.id)}" ${dis ? 'disabled' : ''}>${lab2}</button>` : ''}${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : ''}${TABLES ? '' : `<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>`}${REAL ? `<button class="sbtn" data-a="receipt" data-v="${esc(o.id)}">${o.unpaid ? 'Bill' : 'Receipt'}</button>` : ''}${o.status === 'paid' ? `<button class="sbtn red" data-a="cancel" data-v="${esc(o.id)}">Cancel</button>` : ''}</div></div>`;
+  <div class="acts">${label ? `<button class="sbtn ${nx === 'ready' ? 'gold' : 'go'}" data-a="adv" data-v="${esc(o.id)}" ${dis ? 'disabled' : ''}>${lab2}</button>` : ''}${o.unpaid ? `<button class="sbtn gold" data-a="markpaid" data-v="${esc(o.id)}">Mark paid</button>` : o.slip ? `<span class="smut" style="align-self:center" title="Checked with the bank by ${esc(o.slip.by || 'the slip check')}">✓ Slip checked</span>` : ''}${TABLES ? '' : `<button class="sbtn" data-a="label" data-v="${esc(o.id)}">Labels</button>`}${REAL ? `<button class="sbtn" data-a="receipt" data-v="${esc(o.id)}">${o.unpaid ? 'Bill' : 'Receipt'}</button>` : ''}${o.status === 'paid' ? `<button class="sbtn red" data-a="cancel" data-v="${esc(o.id)}">Cancel</button>` : ''}</div></div>`;
 }
 const sortT = (o) => (o.slot && o.slot !== 'asap' ? o.slot - 10 * 60000 : o.createdAt);
 function queueHTML() {
