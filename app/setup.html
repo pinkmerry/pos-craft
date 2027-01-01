@@ -632,14 +632,24 @@ async function drawSlip(msg) {
     ${P.branch ? `<label>Branch ID<input id="slbr" inputmode="numeric" autocomplete="off" value="${esc(saved ? cur.branch : '')}" placeholder="12345"></label>` : ''}
     <label>API key${saved ? ' (leave empty to keep the saved key)' : ''}<input id="slkey" type="password" autocomplete="off" spellcheck="false" placeholder="${saved ? 'Saved: …' + esc(cur.hint) : 'Paste the key from ' + P.name}"></label>
     ${P.branch ? '' : `<label class="ck"><input type="checkbox" id="slacc" ${!saved || cur.checkAccount ? 'checked' : ''}><span><b>Only accept slips paid to my account</b><br><span class="mut">Uses the bank account or PromptPay you added in ${P.name}.</span></span></label>`}
+    <p class="mut">After you save, POS Craft asks ${P.name} whether the key works (this uses no slips). Tap <b>Test connection</b> any time to check again.</p>
     <p class="mut">The key is kept locked (encrypted) in your database and never shown again, not even to you. To change it, paste a new one here. If someone else may have seen it, make a new key at ${P.name} first.</p>
-    <div class="actions"><button id="slsave">${saved ? 'Save' : 'Turn on ' + P.name}</button>${cur.provider ? '<button class="ghost" id="sloff">Turn off</button>' : ''}</div><p class="err" id="esl">${msg ? `<span class="ok">${esc(msg)}</span>` : ''}</p>`;
+    <div class="actions"><button id="slsave">${saved ? 'Save' : 'Turn on ' + P.name}</button>${saved ? '<button class="ghost" id="sltest">Test connection</button>' : ''}${cur.provider ? '<button class="ghost" id="sloff">Turn off</button>' : ''}</div><p class="err" id="esl">${msg ? `<span class="ok">${esc(msg)}</span>` : ''}</p><div id="sltres"></div>`;
+  const runTest = async () => {
+    const box = $('#sltres'); if (!box) return; box.innerHTML = '<p class="mut">Asking ' + esc(P.name) + '…</p>';
+    const t = await call('slipcheck/test', 'POST', {});
+    if (!t.ok) { box.innerHTML = `<p class="err">${esc(errOf(t))}</p>`; return; }
+    const j = t.json, facts = [j.plan ? 'plan ' + j.plan : '', j.remaining != null ? (j.remaining === 'unlimited' ? 'unlimited slips' : j.remaining + ' slips left') : '', j.expires ? 'until ' + new Date(j.expires).toLocaleDateString() : '', j.accounts ? j.accounts + ' bank account' + (j.accounts > 1 ? 's' : '') + ' added' : ''].filter(Boolean).join(', ');
+    box.innerHTML = j.ok ? `<p class="ok">✓ ${esc(j.msg)}${facts ? ' (' + esc(facts) + ')' : ''}</p>` : `<p class="err">${esc(j.msg)}</p>`;
+  };
+  if ($('#sltest')) $('#sltest').onclick = runTest;
+  if (msg && saved) runTest();
   $('#slpv').onchange = () => { W.slipPick = $('#slpv').value; drawSlip(); };
   $('#slsave').onclick = async () => {
     const body = { provider: pv, key: $('#slkey').value.trim(), branch: $('#slbr') ? $('#slbr').value.trim() : undefined, checkAccount: $('#slacc') ? $('#slacc').checked : true };
     $('#slsave').disabled = true; const x = await call('slipcheck', 'PUT', body); $('#slsave').disabled = false;
     if (!x.ok) return ($('#esl').textContent = errOf(x));
-    W.slipPick = null; drawSlip(P.name + ' is on. Customers can upload their PromptPay slip now.');
+    W.slipPick = null; await drawSlip(P.name + ' is saved. Checking the key with ' + P.name + ' now.');
   };
   if ($('#sloff')) $('#sloff').onclick = async () => { const x = await call('slipcheck', 'PUT', { provider: '' }); if (!x.ok) return ($('#esl').textContent = errOf(x)); W.slipPick = null; drawSlip('Slip check is off. The key was removed.'); };
 }

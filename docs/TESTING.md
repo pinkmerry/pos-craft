@@ -1,6 +1,6 @@
 # Test results
 
-## Latest run (POS Craft 0.7.0, Jan 1, 2027)
+## Latest run (POS Craft 0.7.1, Jan 1, 2027)
 
 All on Cloudflare's own local runtime (`npx wrangler dev`, local D1), each on a fresh, empty database.
 
@@ -10,7 +10,7 @@ All on Cloudflare's own local runtime (`npx wrangler dev`, local D1), each on a 
 | `scripts/test-sales.cjs` | Service charge, VAT, receipts on both sides, counter sales, Sales tab and CSV, rewards on and off, slides, points rules, cheating totals refused | 50/50 |
 | `scripts/test-tables.cjs` | Restaurant: table codes, many tables at once, one bill per table, Close table clears every guest phone, order history on Me, LIFF table links | 45/45 |
 | `scripts/test-security.cjs` | What a customer phone, a stranger or a stale tablet must not do: shop-only order fields, made-up discounts and points, coupons, earning twice, table code bypass, stale writes, Close table with an unseen order, removing a table with a bill, slides and menu colours, every line priced from the menu (built-in, the owner's edits and dishes, sizes, oat milk, toppings), hidden, sold-out and paused, sign-in limits, huge bodies | 38/38 |
-| `scripts/test-slip.cjs` | Slip check with stand-ins for EasySlip, Thunder and SlipOK: only the owner sets it, the key never shows anywhere, wrong amount, wrong receiving account, bank not ready, not a slip, someone else's order, a slip used twice, a wrong key (customer told to use the counter, owner sees the error), keeping the key, SlipOK's Branch ID, one slip for a whole table, turning it off | 28/28 |
+| `scripts/test-slip.cjs` | Slip check with stand-ins for EasySlip, Thunder and SlipOK: only the owner sets it, the key never shows anywhere, wrong amount, wrong receiving account, bank not ready, not a slip, someone else's order, a slip used twice, a wrong key (customer told to use the counter, owner sees the error), keeping the key, SlipOK's Branch ID, one slip for a whole table, turning it off, Test connection for each service (right key, wrong key, wrong Branch ID, no bank account added) | 35/35 |
 | `scripts/test-line.cjs` | LINE login with a stand-in for LINE, guest orders moving to LINE, sign-in inside LINE's browser, an expired LINE sign-in | all passed |
 | `scripts/test-layout.cjs` | Every screen at 10 sizes, 320 px phone to 1920 px screen | 608/608 |
 | `scripts/test-qr.cjs` | Every QR code the app draws, read back small and blurred | 15/15 |

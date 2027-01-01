@@ -1,15 +1,32 @@
 // Stand-ins for the three slip-check services, for scripts/test-slip.cjs (no accounts needed). Port 9922.
 //   POST /easyslip and /thunder   like api.easyslip.com/v2/verify/bank and api.thunder.in.th/v2/verify/bank (Bearer key, JSON base64)
 //   POST /slipok/<branch>         like api.slipok.com/api/line/apikey/<branch> (x-authorization key, multipart "files")
+//   GET /easyslip/info, /easyslip/bank-accounts (same for thunder), /slipok/<branch>/quota: the Test connection calls
+//   GET /admin/accounts?n=0       sets how many bank accounts the stand-in says are added
 // The test's "slip picture" is text in the base64: SLIP|<ref>|<amount>|<receiverOk 1/0>|<pending 1/0>
 // A real JPEG counts as a good slip for the amount asked (EasySlip and Thunder), for the browser check.
 const http = require('http');
+let accounts = 1;
 const GOOD = 'good-key-1234', seen = { easyslip: new Set(), thunder: new Set(), slipok: new Set() };
 const read = (req) => new Promise((ok) => { const b = []; req.on('data', (c) => b.push(c)); req.on('end', () => ok(Buffer.concat(b))); });
 const slipOf = (text) => { const [tag, ref, amount, recv, pending] = String(text).split('|'); return tag === 'SLIP' ? { ref, amount: +amount, recv: recv !== '0', pending: pending === '1' } : null; };
 const send = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 http.createServer(async (req, res) => {
   const body = await read(req), u = new URL(req.url, 'http://x');
+  if (u.pathname === '/admin/accounts') { accounts = +u.searchParams.get('n'); return send(res, 200, { accounts }); }
+  const info = u.pathname.match(/^\/(easyslip|thunder)\/(info|bank-accounts)$/);
+  if (info) {
+    if (!req.headers.authorization) return send(res, 401, { success: false, error: { code: 'MISSING_API_KEY', message: 'API key is required' } });
+    if (req.headers.authorization !== 'Bearer ' + GOOD) return send(res, 401, { success: false, error: { code: 'INVALID_API_KEY', message: 'Invalid API key' } });
+    if (info[2] === 'bank-accounts') return send(res, 200, { success: true, data: { items: [], total: accounts, page: 1, limit: 1 } });
+    return send(res, 200, { success: true, data: { application: { name: 'Shop', autoRenew: { expired: false, quota: true, expiresAt: '2027-02-01T00:00:00+07:00' }, quota: { used: 3, max: 250, remaining: 247, totalUsed: 3 } }, branch: { name: 'Main', isActive: true }, product: { name: 'Start' } }, message: 'ok' });
+  }
+  const quota = u.pathname.match(/^\/slipok\/(\d+)\/quota$/);
+  if (quota) {
+    if (req.headers['x-authorization'] !== GOOD) return send(res, 401, { code: 1002, message: 'Authorization Header ไม่ถูกต้อง' });
+    if (quota[1] === '99999') return send(res, 400, { code: 1001, message: 'ไม่พบข้อมูลสาขา' });
+    return send(res, 200, { success: true, data: { quota: 380, overQuota: 0, specialQuota: 0, endDate: '2027-02-01' } });
+  }
   const m = u.pathname.match(/^\/(easyslip|thunder)$/);
   if (m) {
     const p = m[1];

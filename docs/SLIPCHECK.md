@@ -43,6 +43,9 @@ January 1, 2027. Check the service's site before you pay.
 3. In **Slip check for PromptPay**, pick the service. The card shows the same steps.
 4. Paste the key (and the Branch ID for SlipOK) and tap **Turn on**.
 5. Make sure your PromptPay number is filled in and **Test mode** is off.
+6. POS Craft asks the service whether the key works right after you save (this uses no slips) and shows the plan, the
+   slips left and the end date. If something is wrong it says what: the key, SlipOK's Branch ID, an ended plan, no
+   slips left, or no bank account added at the service. Tap **Test connection** any time to check again.
 
 To change the key, paste a new one and tap **Save**. To stop, tap **Turn off**; the key is removed. If a check fails
 because of the key or the plan (wrong key, no slips left), customers are told to show the slip at the counter and the
@@ -63,12 +66,23 @@ your database's private rows. Adding `POSCRAFT_SECRET` later means pasting the A
 
 The owner password is hashed (PBKDF2) and changed in **Shop setup → Owner account**.
 
+## What was checked without a real account (Jan 1, 2027)
+
+- Every address, header and field was checked against each service's own documentation (EasySlip and Thunder API v2,
+  SlipOK API guide 1.13).
+- Each real service was called with a made-up key: EasySlip and Thunder answered `INVALID_API_KEY` (and
+  `MISSING_API_KEY` without the header), SlipOK answered code `1002`. So the addresses and the key header are right.
+- What still needs a real key: a real slip going through each service end to end. The first shop to turn it on should
+  tap **Test connection**, then pay itself ฿1 by PromptPay and upload that slip.
+
 ## For developers
 
-- Server: `server/core.js` (`/api/slipcheck` for the owner, `/api/slip` for the customer's upload).
+- Server: `server/core.js` (`/api/slipcheck` and `/api/slipcheck/test` for the owner, `/api/slip` for the customer's
+  upload). Test connection calls `GET /v2/info` and `GET /v2/bank-accounts` (EasySlip, Thunder) or
+  `GET /api/line/apikey/<Branch ID>/quota` (SlipOK); none of them uses a slip.
 - The three services are called at their documented addresses: `POST https://api.easyslip.com/v2/verify/bank` and
   `POST https://api.thunder.in.th/v2/verify/bank` (Bearer key, JSON with the picture in `base64`, `matchAmount`,
   `matchAccount`, `checkDuplicate`), and `POST https://api.slipok.com/api/line/apikey/<Branch ID>` (`x-authorization`
-  key, form with `files`, `amount`, `log`).
+  key, form with `files` and `log`).
 - For tests, `SLIP_EASYSLIP_URL`, `SLIP_THUNDER_URL` and `SLIP_SLIPOK_URL` point the server at
   `scripts/mock-slip.cjs`, and `scripts/test-slip.cjs` checks every case (see [TESTING.md](TESTING.md)).

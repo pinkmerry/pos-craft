@@ -4,7 +4,7 @@ Free, open-source ordering and POS for food and drink shops in Thailand: tea, co
 Customers order ahead for pickup in LINE or a web browser. The shop runs orders, kitchen screen, counter POS,
 pickup TV screen, menu and members from the same app.
 
-> **Status: 0.7.0, ready for a pilot.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders
+> **Status: 0.7.1, ready for a pilot.** Phones, the counter iPad, the kitchen tablet and the pickup TV share orders
 > through your own database, and store screens need a shop login. Works for a cafe (order ahead, pick up) and for a
 > restaurant (a QR on every table, one bill per table). Customers order in LINE or a web browser. Payments: a test mode
 > with pretend payment screens, or real mode where customers pay at the counter or by your PromptPay QR and staff tap

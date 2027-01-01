@@ -36,7 +36,7 @@
 
 import { BASE_MENUS, TOPS, RESTAURANT_CATS } from './menu-base.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.7.1';
 const PUBLIC = ['orders', 'members', 'menu', 'config', 'shop'];
 const MAX_DOC = 300 * 1024;
 /* the rich menu picture is the biggest thing a phone sends (about 1 MB as text) */
@@ -292,20 +292,56 @@ async function verifySlip(env, cfg, key, image, due, remark) {
     if (cfg.provider === 'slipok') {
       const fd = new FormData();
       fd.append('files', new Blob([unb64(m[2])], { type: m[1] }), 'slip.' + m[1].split('/')[1].replace('jpeg', 'jpg'));
-      fd.append('log', 'true'); fd.append('amount', String(due));
+      fd.append('log', 'true');
       const r = await fetch((env[p.env] || p.url) + encodeURIComponent(cfg.branch || ''), { method: 'POST', headers: { 'x-authorization': key }, body: fd });
       const j = await r.json().catch(() => null);
       if (!j || !j.success || !j.data) return { ok: false, status: r.status, code: String(j && j.code || r.status), msg: j && j.message, data: j && j.data };
-      const d = j.data, dt = /^\d{8}$/.test(d.transDate || '') ? Date.parse(d.transDate.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') + 'T' + (d.transTime || '00:00:00') + '+07:00') : NaN;
+      const d = j.data, dt = Date.parse(d.transTimestamp || '') || (/^\d{8}$/.test(d.transDate || '') ? Date.parse(d.transDate.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') + 'T' + (d.transTime || '00:00:00') + '+07:00') : NaN);
       return { ok: true, amount: +d.amount, ref: String(d.transRef || ''), date: dt, dup: false, receiver: null };
     }
     const r = await fetch(env[p.env] || p.url, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
-      body: JSON.stringify({ base64: image, remark: String(remark).slice(0, 200), matchAmount: due, checkDuplicate: true, matchAccount: !!cfg.checkAccount }) });
+      body: JSON.stringify({ base64: image, ...(remark ? { remark: String(remark).slice(0, 200) } : {}), matchAmount: due, checkDuplicate: true, matchAccount: !!cfg.checkAccount }) });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || !j.success || !j.data) return { ok: false, status: r.status, code: String((j && ((j.error && j.error.code) || j.code)) || r.status), msg: j && ((j.error && j.error.message) || j.message) };
     const d = j.data, s = d.rawSlip || {}, a = s.amount || {};
-    return { ok: true, amount: +(a.amount != null ? a.amount : a.local && a.local.amount), ref: String(s.transRef || ''), date: Date.parse(s.date || ''), dup: !!d.isDuplicate, receiver: cfg.checkAccount ? !!d.matchedAccount : null };
+    return { ok: true, amount: +(a.amount != null ? a.amount : d.amountInSlip != null ? d.amountInSlip : a.local && a.local.amount), ref: String(s.transRef || ''), date: Date.parse(s.date || ''), dup: !!d.isDuplicate, receiver: cfg.checkAccount ? !!d.matchedAccount : null };
   } catch (e) { return { ok: false, status: 0, code: 'NETWORK', msg: String(e && e.message || e) }; }
+}
+/* Test connection: ask the service about the saved key without using a slip (EasySlip and Thunder: GET /v2/info and
+   /v2/bank-accounts; SlipOK: GET .../<branch>/quota). None of these uses up the shop's slips. */
+async function testSlipKey(env, cfg, key) {
+  const p = SLIP_PROVIDERS[cfg.provider], get = async (u, h) => { const r = await fetch(u, { headers: h }); return { status: r.status, j: await r.json().catch(() => null) }; };
+  const why = (code, status) => {
+    const c = String(code || status);
+    if (['INVALID_API_KEY', 'MISSING_API_KEY', '1002', '401'].includes(c)) return 'The API key is not right. Copy it again from ' + p.name + ', with nothing before or after it.';
+    if (c === '1001') return 'SlipOK does not know this Branch ID. Copy the Branch ID again from SlipOK.';
+    if (['QUOTA_EXCEEDED', '1004'].includes(c)) return 'Your ' + p.name + ' plan has no slips left. Top up or renew it with ' + p.name + '.';
+    if (['1003', '1015', 'BRANCH_INACTIVE', 'SERVICE_DELETED'].includes(c)) return 'Your ' + p.name + ' plan has ended or is turned off. Renew it with ' + p.name + '.';
+    if (c === 'IP_NOT_ALLOWED') return p.name + ' only takes calls from certain addresses. In ' + p.name + ', allow any address (or remove the address limit) for this key.';
+    return p.name + ' answered with an error (' + c + ').';
+  };
+  try {
+    if (cfg.provider === 'slipok') {
+      const r = await get((env[p.env] || p.url) + encodeURIComponent(cfg.branch || '') + '/quota', { 'x-authorization': key });
+      if (!r.j || r.status !== 200 || r.j.success === false || r.j.code) return { ok: false, code: String(r.j && r.j.code || r.status), msg: why(r.j && r.j.code, r.status) };
+      const d = r.j.data || {};
+      return { ok: true, msg: p.name + ' accepted the key and Branch ID.', remaining: d.quota != null ? +d.quota : null, expires: d.endDate || null };
+    }
+    const base = (env[p.env] || p.url).replace(/\/verify\/bank$/, ''), h = { authorization: 'Bearer ' + key };
+    const r = await get(base + '/info', h);
+    if (!r.j || r.status !== 200 || !r.j.success) { const c = r.j && r.j.error && r.j.error.code; return { ok: false, code: String(c || r.status), msg: why(c, r.status) }; }
+    const a = (r.j.data && r.j.data.application) || {}, q = a.quota || {}, ar = a.autoRenew || {};
+    const out = { ok: true, msg: p.name + ' accepted the key.', plan: (r.j.data.product && r.j.data.product.name) || null, remaining: q.max === null ? 'unlimited' : q.remaining != null ? +q.remaining : null, expires: ar.expiresAt || null };
+    if (ar.expired) { out.ok = false; out.msg = why('1003'); }
+    else if (q.max !== null && q.remaining === 0) { out.ok = false; out.msg = why('QUOTA_EXCEEDED'); }
+    if (out.ok && cfg.checkAccount) {
+      const b = await get(base + '/bank-accounts?limit=1', h);
+      const n = b.status === 200 && b.j && b.j.data ? +b.j.data.total : null;
+      out.accounts = Number.isFinite(n) ? n : null;
+      if (n === 0) { out.ok = false; out.msg = 'The key works, but no bank account or PromptPay is added in ' + p.name + ' yet, so every slip would be refused. Add your account in ' + p.name + ', or turn off "Only accept slips paid to my account".'; }
+    }
+    return out;
+  } catch (e) { return { ok: false, code: 'NETWORK', msg: 'Could not reach ' + p.name + ' (' + String(e && e.message || e).slice(0, 80) + '). Try again in a minute.' }; }
 }
 /* what the customer reads when a slip is not accepted */
 function slipProblem(v) {
@@ -313,8 +349,8 @@ function slipProblem(v) {
   if (c === '1012') return ['dup', 'This slip was already used for another payment.'];
   if (c === '1013') return ['amount', 'The amount on this slip does not match your order.'];
   if (c === '1014') return ['receiver', "The money on this slip did not go to this shop's account. Please ask at the counter."];
-  if (c === 'SLIP_PENDING' || c === '1010' || c === '1009') return ['later', 'Your bank has not sent this slip yet. Try again in a few minutes.'];
-  if (['SLIP_NOT_FOUND', 'VALIDATION_ERROR', 'IMAGE_SIZE_TOO_LARGE', '1000', '1005', '1006', '1007', '1008', '1011'].includes(c)) return ['slip', 'We could not find a real transfer in this picture. Upload the slip picture from your bank app.'];
+  if (c === 'SLIP_PENDING' || c === 'RATE_LIMIT_EXCEEDED' || c === '1010' || c === '1009') return ['later', 'Your bank has not sent this slip yet. Try again in a few minutes.'];
+  if (['SLIP_NOT_FOUND', 'VALIDATION_ERROR', 'IMAGE_SIZE_TOO_LARGE', 'INVALID_IMAGE_FORMAT', 'INVALID_IMAGE_TYPE', '1000', '1005', '1006', '1007', '1008', '1011'].includes(c)) return ['slip', 'We could not find a real transfer in this picture. Upload the slip picture from your bank app.'];
   return ['shop', "The shop's slip check is not working right now. Please show the slip at the counter."];
 }
 
@@ -696,6 +732,16 @@ export async function handle(req, env, store, opts = {}) {
   }
 
   /* the owner picks a slip-check service and pastes its API key; the key is kept encrypted and never shown again */
+  if (path === 'slipcheck/test' && method === 'POST') {
+    if (!isOwner) return fail(403, 'Only the owner can change the slip check.');
+    const cfg = (await store.get('_auth/slipcheck'))?.data;
+    if (!cfg || !SLIP_PROVIDERS[cfg.provider]) return fail(400, 'Pick a service and save its key first.');
+    const key = await unseal(store, env, cfg.box);
+    if (!key) return fail(400, 'The saved key cannot be read any more. Paste the key again.');
+    const t = await testSlipKey(env, cfg, key);
+    await store.put({ path: '_auth/slipcheck', coll: '_auth', id: 'slipcheck', data: { ...cfg, lastError: t.ok ? null : { at: Date.now(), code: t.code || null, msg: t.msg } , tested: { at: Date.now(), ok: t.ok } } });
+    return json(t);
+  }
   if (path === 'slipcheck') {
     if (!isOwner) return fail(403, 'Only the owner can change the slip check.');
     const cur = (await store.get('_auth/slipcheck'))?.data || null;

@@ -55,6 +55,17 @@ changes to `docker-compose.yml`), then run `docker compose up -d --build`. The s
 
 ## What's new
 
+### 0.7.1 (Jan 1, 2027)
+
+- **Test connection for the slip check.** After you save a key, Shop setup asks the service whether it works, without
+  using a slip: it shows the plan, the slips left and the end date, and says plainly when the key, the SlipOK Branch ID
+  or the plan is the problem. It also warns when **Only accept slips paid to my account** is on but no bank account is
+  added at EasySlip or Thunder yet (every slip would be refused). Tap **Test connection** any time to check again.
+- Checked again against each service's own documentation: an empty note is no longer sent to EasySlip and Thunder
+  (they take 1 to 255 characters), SlipOK no longer refuses a slip that pays a little more than the bill, and more of
+  the services' error codes get a plain message.
+- `scripts/test-slip.cjs` now has 35 checks.
+
 ### 0.7.0 (Jan 1, 2027)
 
 - **Slip check for PromptPay.** The customer uploads the slip picture under the PromptPay QR (for a pickup order or a
